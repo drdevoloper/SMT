@@ -68,6 +68,20 @@ router.post('/users', requireAuth, requireRole('admin'), validate(createUserSche
   }
 });
 
+// Change own password.
+router.post('/change-password', requireAuth, async (req, res, next) => {
+  try {
+    const { currentPassword, newPassword } = req.body || {};
+    if (!newPassword || String(newPassword).length < 8) return res.status(400).json({ error: 'New password must be at least 8 characters' });
+    const user = await User.findById(req.user.id).select('+passwordHash');
+    if (!user || !(await user.verifyPassword(String(currentPassword || '')))) return res.status(401).json({ error: 'Current password is incorrect' });
+    await user.setPassword(String(newPassword));
+    await user.save();
+    await audit(req, 'CHANGE_PASSWORD', 'User', user._id);
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
 router.get('/users', requireAuth, requireRole('admin'), async (_req, res, next) => {
   try {
     res.json({ users: await User.find().sort({ createdAt: -1 }) });

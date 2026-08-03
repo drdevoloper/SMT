@@ -1,110 +1,83 @@
 import { Router } from 'express';
 import Trip from '../models/Trip.js';
-import Repair from '../models/Repair.js';
+import Service from '../models/Service.js';
 import { requireAuth } from '../middleware/auth.js';
+import { fyRange, fyStartYear, FY_MONTHS, fyLabel } from '../utils/fy.js';
 
 const router = Router();
 router.use(requireAuth);
 
-// GET /api/dashboard?year=2022 (optional). Returns cards, charts, recent trips.
+// Dashboard Trip-Expense definition (client spec):
+// Diesel + Toll + Loading + Unloading + Driver Bata + Driver Advance + Other Trip Expenses
+const TRIP_EXP = {
+  $add: ['$fuelAmount', '$toll', '$loadingExp', '$unloadingExp', '$driverBata', '$driverAdvance', '$otherExpense'],
+};
+
 router.get('/', async (req, res, next) => {
   try {
-    const match = { isDeleted: false };
-    if (req.query.year) {
-      const y = parseInt(req.query.year);
-      match.date = { $gte: new Date(y, 0, 1), $lt: new Date(y + 1, 0, 1) };
+    const startYear = req.query.fy ? parseInt(req.query.fy) : fyStartYear(new Date());
+    const { start, end } = fyRange(startYear);
+    const match = { isDeleted: false, date: { $gte: start, $lt: end } };
+    if (req.query.month !== undefined && req.query.month !== '') {
+      match.$expr = { $eq: [{ $month: '$date' }, parseInt(req.query.month) + 1] };
     }
 
-    const [tripAgg] = await Trip.aggregate([
+    const [agg] = await Trip.aggregate([
       { $match: match },
-      {
-        $group: {
-          _id: null,
-          revenue: { $sum: { $add: ['$freight', '$halting'] } },
-          tripExpense: { $sum: '$totalExpense' },
-          pendingBalance: {
-            $sum: {
-              $max: [
-                0,
-                { $subtract: [{ $add: ['$freight', '$halting'] }, { $add: ['$advanceReceived', '$finalPayment'] }] },
-              ],
-            },
-          },
-          running: { $sum: { $cond: [{ $eq: ['$status', 'RUNNING'] }, 1, 0] } },
-          completed: { $sum: { $cond: [{ $eq: ['$status', 'COMPLETED'] }, 1, 0] } },
-          diesel: { $sum: '$dieselAmount' },
-          toll: { $sum: '$toll' },
-          bata: { $sum: '$driverBata' },
-          vehicleExp: { $sum: '$vehicleExpense' },
-          otherExp: { $sum: { $add: ['$otherExpense', '$exp', '$adblueAmount'] } },
-        },
-      },
+      { $group: { _id: null, income: { $sum: '$partyFreight' }, tripExpenses: { $sum: TRIP_EXP }, tripRepair: { $sum: '$repairCost' }, trips: { $sum: 1 } } },
+    ]);
+    const [svcAgg] = await Service.aggregate([
+      { $match: { isDeleted: false, date: { $gte: start, $lt: end } } },
+      { $group: { _id: null, service: { $sum: '$amount' } } },
     ]);
 
-    const [repairAgg] = await Repair.aggregate([
-      { $match: match },
-      { $group: { _id: null, repairTotal: { $sum: '$amount' } } },
-    ]);
+    const income = agg?.income || 0;
+    const tripExpenses = agg?.tripExpenses || 0;
+    const serviceExpenses = (svcAgg?.service || 0) + (agg?.tripRepair || 0);
+    const netProfit = income - tripExpenses - serviceExpenses;
 
-    const t = tripAgg || {};
-    const revenue = t.revenue || 0;
-    const repairTotal = repairAgg?.repairTotal || 0;
-    const expense = (t.tripExpense || 0) + repairTotal;
-    const profit = revenue - expense; // repair costs included per spec
-
-    // Monthly series: Revenue vs Expense + Profit trend
+    // Monthly series for the single line chart.
     const monthly = await Trip.aggregate([
-      { $match: match },
-      {
-        $group: {
-          _id: { y: { $year: '$date' }, m: { $month: '$date' } },
-          revenue: { $sum: { $add: ['$freight', '$halting'] } },
-          expense: { $sum: '$totalExpense' },
-        },
-      },
-      { $sort: { '_id.y': 1, '_id.m': 1 } },
+      { $match: { isDeleted: false, date: { $gte: start, $lt: end } } },
+      { $group: { _id: { $month: '$date' }, income: { $sum: '$partyFreight' }, tripExpenses: { $sum: TRIP_EXP } } },
     ]);
-
-    const repairMonthly = await Repair.aggregate([
-      { $match: match },
-      { $group: { _id: { y: { $year: '$date' }, m: { $month: '$date' } }, repair: { $sum: '$amount' } } },
+    const svcMonthly = await Service.aggregate([
+      { $match: { isDeleted: false, date: { $gte: start, $lt: end } } },
+      { $group: { _id: { $month: '$date' }, service: { $sum: '$amount' } } },
     ]);
-    const repairMap = new Map(repairMonthly.map((r) => [`${r._id.y}-${r._id.m}`, r.repair]));
-
-    const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-    const series = monthly.map((r) => {
-      const rep = repairMap.get(`${r._id.y}-${r._id.m}`) || 0;
-      const exp = r.expense + rep;
-      return { month: `${MON[r._id.m - 1]} ${String(r._id.y).slice(2)}`, revenue: r.revenue, expense: exp, profit: r.revenue - exp };
+    const mMap = new Map(monthly.map((m) => [m._id, m]));
+    const sMap = new Map(svcMonthly.map((s) => [s._id, s.service]));
+    const series = FY_MONTHS.map(({ key, m }) => {
+      const mm = mMap.get(m + 1) || {};
+      const svc = sMap.get(m + 1) || 0;
+      const inc = mm.income || 0; const tx = mm.tripExpenses || 0;
+      return { month: key, income: inc, expense: tx + svc, netProfit: inc - tx - svc };
     });
 
-    const expenseBreakdown = [
-      { name: 'Diesel', value: t.diesel || 0 },
-      { name: 'Toll', value: t.toll || 0 },
-      { name: 'Driver Bata', value: t.bata || 0 },
-      { name: 'Vehicle Exp', value: t.vehicleExp || 0 },
-      { name: 'Other', value: t.otherExp || 0 },
-      { name: 'Repairs', value: repairTotal },
-    ].filter((x) => x.value > 0);
+    // Vehicle utilization.
+    const vehicleUtil = await Trip.aggregate([
+      { $match: { isDeleted: false, date: { $gte: start, $lt: end } } },
+      { $group: { _id: '$vehicleNo', trips: { $sum: 1 }, income: { $sum: '$partyFreight' } } },
+      { $sort: { trips: -1 } }, { $limit: 12 },
+      { $project: { _id: 0, vehicleNo: '$_id', trips: 1, income: 1 } },
+    ]);
 
-    const recent = await Trip.find(match).sort({ date: -1, createdAt: -1 }).limit(8);
+    // Driver ranking (by trips, with earnings).
+    const driverRanking = await Trip.aggregate([
+      { $match: { isDeleted: false, date: { $gte: start, $lt: end }, driverName: { $nin: ['', null] } } },
+      { $group: { _id: '$driverName', trips: { $sum: 1 }, earning: { $sum: '$driverExp' } } },
+      { $sort: { trips: -1 } }, { $limit: 10 },
+      { $project: { _id: 0, name: '$_id', trips: 1, earning: 1 } },
+    ]);
+
+    const recent = await Trip.find({ isDeleted: false, date: { $gte: start, $lt: end } }).sort({ date: -1, createdAt: -1 }).limit(8);
 
     res.json({
-      cards: {
-        revenue,
-        expense,
-        profit,
-        pendingBalance: t.pendingBalance || 0,
-        running: t.running || 0,
-        completed: t.completed || 0,
-      },
-      series,
-      expenseBreakdown,
-      recent,
+      fy: { startYear, label: fyLabel(startYear) },
+      cards: { income, tripExpenses, serviceExpenses, netProfit },
+      series, vehicleUtil, driverRanking, recent,
     });
-  } catch (e) {
-    next(e);
-  }
+  } catch (e) { next(e); }
 });
 
 export default router;

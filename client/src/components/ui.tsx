@@ -1,28 +1,23 @@
 import { ReactNode } from 'react';
+import type { TripStatus } from '../lib/types';
 
 export const Spinner = () => (
   <div className="h-8 w-8 animate-spin rounded-full border-2 border-gold-500 border-t-transparent" />
 );
 
-export function StatusBadge({ status }: { status: 'RUNNING' | 'COMPLETED' }) {
-  const running = status === 'RUNNING';
-  return (
-    <span className={`badge ${running ? 'bg-amber-500/15 text-amber-300' : 'bg-emerald-500/15 text-emerald-300'}`}>
-      {running ? '● Running' : '✓ Completed'}
-    </span>
-  );
+const STATUS_STYLE: Record<TripStatus, string> = {
+  'Booking': 'bg-sky-500/15 text-sky-300',
+  'Vehicle Started': 'bg-indigo-500/15 text-indigo-300',
+  'In Transit': 'bg-amber-500/15 text-amber-300',
+  'Delivered': 'bg-teal-500/15 text-teal-300',
+  'Completed': 'bg-emerald-500/15 text-emerald-300',
+  'Cancelled': 'bg-red-500/15 text-red-300',
+};
+
+export function StatusBadge({ status }: { status: TripStatus }) {
+  return <span className={`badge ${STATUS_STYLE[status] || 'bg-white/10'}`}>{status}</span>;
 }
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div>
-      <label className="label">{label}</label>
-      {children}
-    </div>
-  );
-}
-
-export function Money({ value, className = '' }: { value: number; className?: string }) {
-  const neg = value < 0;
-  return <span className={`${neg ? 'text-red-400' : ''} ${className}`}>{'₹' + Math.round(value).toLocaleString('en-IN')}</span>;
+  return <div><label className="label">{label}</label>{children}</div>;
 }

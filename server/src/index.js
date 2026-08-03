@@ -12,7 +12,9 @@ import { xssClean } from './middleware/sanitize.js';
 import { notFound, errorHandler } from './middleware/error.js';
 import authRoutes from './routes/auth.js';
 import tripRoutes from './routes/trips.js';
-import repairRoutes from './routes/repairs.js';
+import serviceRoutes from './routes/services.js';
+import driverRoutes from './routes/drivers.js';
+import vehicleRoutes from './routes/vehicles.js';
 import dashboardRoutes from './routes/dashboard.js';
 import exportRoutes from './routes/export.js';
 
@@ -56,7 +58,9 @@ app.use(
 app.get('/api/health', (_req, res) => res.json({ ok: true, time: new Date().toISOString() }));
 app.use('/api/auth', authRoutes);
 app.use('/api/trips', tripRoutes);
-app.use('/api/repairs', repairRoutes);
+app.use('/api/services', serviceRoutes);
+app.use('/api/drivers', driverRoutes);
+app.use('/api/vehicles', vehicleRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/export', exportRoutes);
 

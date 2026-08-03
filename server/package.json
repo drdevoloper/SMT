@@ -4,11 +4,14 @@
   "description": "Transport Management System API",
   "type": "module",
   "main": "src/index.js",
-  "engines": { "node": ">=18" },
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "start": "node src/index.js",
     "dev": "nodemon src/index.js",
-    "seed": "node src/seed.js"
+    "seed": "node src/seed.js",
+    "migrate": "node src/migrate.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

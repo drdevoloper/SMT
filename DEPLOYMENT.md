@@ -61,3 +61,20 @@
   must be `production` (enables secure cross-site cookies).
 - **CORS error:** add the frontend origin to `CLIENT_ORIGIN`.
 - **Cannot connect to DB:** check Atlas Network Access and the `MONGO_URI` password encoding.
+
+---
+
+## v2 notes
+- **Import historical data** after the backend + Atlas are connected (once):
+  ```bash
+  npm run migrate -- "SMT TRIP 26-27.xlsx"
+  ```
+  Run it locally against the production `MONGO_URI`, or from the Railway/Render shell.
+- **Vercel** (frontend alternative to Netlify): Framework = Vite, Root = `client`,
+  Build = `npm run build`, Output = `dist`, env `VITE_API_URL=<backend URL>`. Add a
+  `client/vercel.json` SPA rewrite if deep links 404:
+  ```json
+  { "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }] }
+  ```
+- **Render** (backend alternative to Railway): New Web Service → Root `server`,
+  Build `npm install`, Start `npm start`, add the same env vars as the Railway list.

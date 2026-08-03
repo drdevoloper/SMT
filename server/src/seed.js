@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { connectDB } from './config/db.js';
 import User from './models/User.js';
 import Trip from './models/Trip.js';
+import Vehicle from './models/Vehicle.js';
 
 async function run() {
   await connectDB(process.env.MONGO_URI);
@@ -19,17 +20,35 @@ async function run() {
     console.log('Admin already exists, skipping.');
   }
 
+  // ---- Registered vehicles (client's owned lorries) ----
+  const OWNED = ['TN88K6970', 'AP26TF4877'];
+  for (const v of OWNED) {
+    await Vehicle.updateOne({ vehicleNo: v }, { $setOnInsert: { vehicleNo: v, status: 'Active' } }, { upsert: true });
+  }
+  console.log(`Ensured ${OWNED.length} registered vehicles.`);
+
+  // ---- A couple of drivers in the Driver Master ----
+  const DRIVERS = [{ name: 'D.Yogaraj', assignedVehicle: 'TN88K6970' }, { name: 'D.Sivakumar', assignedVehicle: 'AP26TF4877' }];
+  for (const d of DRIVERS) {
+    await Driver.updateOne({ name: d.name }, { $setOnInsert: { ...d, status: 'Active' } }, { upsert: true });
+  }
+  console.log(`Ensured ${DRIVERS.length} drivers.`);
+
   // ---- Sample trips (only if empty) ----
   if ((await Trip.countDocuments()) === 0) {
     const samples = [
-      { date: new Date('2022-08-02'), vehicleNo: 'AP26TF4877', driverName: 'D.Sakthi', partyName: 'Solai', from: 'Chennai', to: 'Pollachi', weight: 26, size: 40, imEx: 'im',
-        freight: 56000, advanceReceived: 48000, exp: 670, driverAdvance: 6000,
-        dieselLitres: 409.24, dieselAmount: 38569, toll: 5888, driverBata: 6600, vehicleExpense: 580, startKM: 330709, endKM: 331948, finalPayment: 8000, status: 'COMPLETED' },
-      { date: new Date('2022-08-04'), vehicleNo: 'AP26TF4797', driverName: 'D.Sangar', partyName: 'Solai', from: 'Chennai', to: 'Bangalore', weight: 26, size: 40, imEx: 'im',
-        freight: 45000, advanceReceived: 37000, exp: 670, driverAdvance: 6500,
-        dieselLitres: 233, dieselAmount: 21946, toll: 4147, driverBata: 5280, vehicleExpense: 2080, startKM: 344585, endKM: 345315, finalPayment: 8000, status: 'COMPLETED' },
-      { date: new Date('2022-08-20'), vehicleNo: 'AP26TF4877', driverName: 'D.Sangar', partyName: 'TMT', from: 'Chennai', to: 'Keesara', containerNo: 'TCLU1234567', weight: 20, size: 40, imEx: 'im',
-        freight: 47000, advanceReceived: 40000, driverAdvance: 6000, status: 'RUNNING' },
+      { date: new Date('2026-04-01'), vehicleNo: 'TN88K6970', driverName: 'D.Yogaraj', containerNo: 'FFAU6307907',
+        partyName: 'Sri sai', from: 'Guntur', to: 'Chennai', weight: '15+', size: 40, imEx: 'EX',
+        partyFreight: 20000, advanceReceived: 15000, rBalance: 5000, vehicleFreight: 20000, vehicleExpense: 1550,
+        driverAdvance: 5000, status: 'Completed' },
+      { date: new Date('2026-04-02'), vehicleNo: 'AP26TF4877', driverName: 'D.Sivakumar',
+        partyName: 'VSS', from: 'ECCT', to: 'Kamachipalaya', weight: '27+', size: 40, imEx: 'IM',
+        partyFreight: 58000, advanceReceived: 58000, vehicleFreight: 55000, fuelLitres: 264.35, fuelAmount: 24429,
+        toll: 7535, vehicleExpense: 2200, driverAdvance: 8000, kmBefore: 100000, kmAfter: 101200, status: 'Completed' },
+      { date: new Date('2026-04-03'), vehicleNo: 'TN88K6970', driverName: 'D.Yogaraj',
+        partyName: 'Solai', from: 'Sattva', to: 'Palladam', weight: '24+', size: 40, imEx: 'IM',
+        partyFreight: 52000, advanceReceived: 45000, loadingExp: 630, vehicleFreight: 50000,
+        driverAdvance: 6000, status: 'Booking' },
     ];
     for (const s of samples) {
       const t = new Trip({ ...s, createdBy: admin._id, updatedBy: admin._id });

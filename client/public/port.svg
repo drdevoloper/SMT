@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1a2436"/><stop offset="55%" stop-color="#243149"/><stop offset="100%" stop-color="#3a4a66"/>
+    </linearGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f2d680" stop-opacity="0.5"/><stop offset="100%" stop-color="#f2d680" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2b3c57"/><stop offset="100%" stop-color="#16202f"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#sky)"/>
+  <ellipse cx="1150" cy="240" rx="620" ry="360" fill="url(#sun)"/>
+  <circle cx="1180" cy="210" r="54" fill="#f2d680" opacity="0.85"/>
+
+  <!-- distant gantry cranes -->
+  <g stroke="#8794ac" stroke-width="4" fill="none" opacity="0.55">
+    <path d="M120 520 V300 H360 M150 520 V300 M330 520 V300 M120 300 L60 260 M360 300 L300 340"/>
+    <path d="M420 520 V280 H660 M450 520 V280 M630 520 V280 M420 280 L360 240 M660 280 L600 320"/>
+  </g>
+
+  <!-- main gantry cranes (golden) -->
+  <g stroke="#e6c25c" stroke-width="6" fill="none" opacity="0.9">
+    <path d="M780 540 V250 H1120 M820 540 V250 M1080 540 V250 M780 250 L700 205 M1120 250 L1210 300"/>
+    <line x1="900" y1="250" x2="900" y2="360"/><rect x="884" y="360" width="32" height="24" fill="#e6c25c"/>
+    <path d="M1180 540 V270 H1460 M1210 540 V270 M1430 540 V270 M1180 270 L1110 230 M1460 270 L1540 315"/>
+  </g>
+
+  <!-- cargo ship -->
+  <g>
+    <path d="M470 610 h560 l-60 70 h-440 z" fill="#1f2a3d"/>
+    <rect x="500" y="556" width="60" height="54" fill="#33425c"/>
+    <g fill="#c94f4f"><rect x="560" y="560" width="70" height="50"/><rect x="700" y="560" width="70" height="50"/></g>
+    <g fill="#4f7ac9"><rect x="630" y="560" width="70" height="50"/><rect x="770" y="560" width="70" height="50"/></g>
+    <g fill="#4fae7a"><rect x="840" y="560" width="70" height="50"/><rect x="910" y="560" width="70" height="50"/></g>
+    <rect x="470" y="500" width="46" height="110" fill="#33425c"/>
+  </g>
+
+  <!-- water -->
+  <rect y="680" width="1600" height="220" fill="url(#water)"/>
+  <g stroke="#3a4d6b" stroke-width="3" opacity="0.5">
+    <line x1="0" y1="720" x2="1600" y2="720"/><line x1="0" y1="770" x2="1600" y2="770"/><line x1="0" y1="820" x2="1600" y2="820"/>
+  </g>
+
+  <!-- stacked containers on the dock -->
+  <g opacity="0.95">
+    <rect x="60" y="600" width="120" height="40" fill="#c9a13f"/><rect x="60" y="560" width="120" height="40" fill="#4f7ac9"/>
+    <rect x="185" y="600" width="120" height="40" fill="#4fae7a"/><rect x="185" y="560" width="120" height="40" fill="#c94f4f"/>
+    <rect x="1300" y="600" width="120" height="40" fill="#4f7ac9"/><rect x="1425" y="600" width="120" height="40" fill="#c9a13f"/>
+  </g>
+</svg>

@@ -1,51 +1,70 @@
 import mongoose from 'mongoose';
 import { computeTrip } from '../utils/calc.js';
+import { fyStartYear } from '../utils/fy.js';
 
-const num = { type: Number, default: 0, min: 0 };
+const num = { type: Number, default: 0 };
+
+export const TRIP_STATUSES = ['Booking', 'Vehicle Started', 'In Transit', 'Delivered', 'Completed', 'Cancelled'];
 
 const tripSchema = new mongoose.Schema(
   {
-    // ---- Stage 1: created as RUNNING ----
+    // ---- Stage 1: Booking ----
     date: { type: Date, required: true, index: true },
     vehicleNo: { type: String, required: true, trim: true, uppercase: true, index: true },
-    driverName: { type: String, trim: true, index: true, default: '' },
+    driverName: { type: String, trim: true, default: '', index: true },
+    containerNo: { type: String, trim: true, uppercase: true, default: '', index: true },
     partyName: { type: String, required: true, trim: true, index: true },
     from: { type: String, required: true, trim: true },
     to: { type: String, required: true, trim: true },
-    containerNo: { type: String, trim: true, uppercase: true, default: '', index: true },
-    weight: { type: Number, default: 0 },          // M.TON
-    size: { type: Number, default: 0 },            // SIZE (e.g. 40)
-    imEx: { type: String, enum: ['im', 'ex', ''], default: 'im' },
-    freight: num,                                  // FERIGHT
-    advanceReceived: num,                          // ADVANCE
-    exp: num,                                       // EXP (misc at load)
-    halting: num,                                  // Halting
-    driverAdvance: num,                            // driver advance
+    weight: { type: String, trim: true, default: '' },   // M.TON e.g. "24+"
+    size: { type: Number, default: 40 },                 // SIZE
+    imEx: { type: String, enum: ['IM', 'EX', ''], default: 'IM' },
 
-    // ---- Stage 2: filled on COMPLETE ----
-    adblueLitre: num,                              // a.b Litter
-    adblueAmount: num,                             // Add Blue Rs
-    dieselLitres: num,                             // D.LITER
-    dieselAmount: num,                             // Rs
-    toll: num,                                     // Toll Exp
-    driverBata: num,                               // Driver pata
-    vehicleExpense: num,                           // v.exp
-    otherExpense: num,
-    startKM: { type: Number, default: 0 },         // k.m (start)
-    endKM: { type: Number, default: 0 },           // k.m (end)
-    finalPayment: num,
+    partyFreight: num,        // K  FERIGHT (company income)
+    vehicleFreight: num,      // Q  FERIGHT (transport cost)
+    advanceReceived: num,     // L  ADVANCE
+    driverAdvance: num,       // AB driver advance
     remarks: { type: String, trim: true, default: '' },
 
-    // ---- Computed (persisted for fast queries/exports) ----
-    totalKM: { type: Number, default: 0 },
-    mileage: { type: Number, default: 0 },
-    totalExpense: { type: Number, default: 0 },
-    driverBalance: { type: Number, default: 0 },
-    remainingBalance: { type: Number, default: 0 },
-    profit: { type: Number, default: 0 },
+    // ---- Party side extras ----
+    loadingExp: num,          // part of M EXP
+    unloadingExp: num,        // part of M EXP
+    rBalance: num,            // N  R.Balance (received/adjustment)
+    halting: num,             // O  Halting (party)
+
+    // ---- Stage 2: Vehicle Started / In Transit ----
+    fuelLitres: num,          // S  D.LITER
+    fuelRate: num,            // fuel rate (per litre)
+    fuelAmount: num,          // T  Rs
+    driverHalting: num,       // R  D.HALTING
+    toll: num,                // U  Toll Exp
+    vehicleExpense: num,      // W  v.exp
+    otherExpense: num,        // X  Other exp
+    driverBataOverride: { type: Number, default: null }, // optional manual bata
+    kmBefore: num,            // AF Befour.k.m
+    kmAfter: num,             // AE After K.M
+
+    // ---- Stage 3: Completed ----
+    remainingReceived: num,   // remaining amount received from party
+    repairCost: num,          // per-trip repair/service cost
+
+    // ---- Computed (persisted) ----
+    driverBata: num,          // V  = VF*12%
+    partyBalance: num,        // P
+    tripExpense: num,         // Y
+    vehicleBalance: num,      // Z
+    driverExp: num,           // AA
+    driverBalance: num,       // AC
+    totalKM: num,             // AG
+    mileage: num,             // AH
+    brokerage: num,           // K-Q
+    profit: num,              // K-Q-tripExp
+    netProfit: num,           // profit - service
+    pendingBalance: num,
 
     // ---- Lifecycle ----
-    status: { type: String, enum: ['RUNNING', 'COMPLETED'], default: 'RUNNING', index: true },
+    status: { type: String, enum: TRIP_STATUSES, default: 'Booking', index: true },
+    fyStartYear: { type: Number, index: true },
     isDeleted: { type: Boolean, default: false, index: true },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
@@ -53,13 +72,14 @@ const tripSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// Recompute derived fields on every save.
 tripSchema.pre('save', function (next) {
   Object.assign(this, computeTrip(this));
+  this.fyStartYear = fyStartYear(this.date);
   next();
 });
 
-// Text-ish search index across the common fields.
 tripSchema.index({ vehicleNo: 1, date: -1 });
+tripSchema.index({ fyStartYear: 1, date: 1 });
+tripSchema.index({ driverName: 1, date: 1 });
 
 export default mongoose.model('Trip', tripSchema);
