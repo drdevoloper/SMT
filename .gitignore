@@ -1,0 +1,43 @@
+# dependencies
+node_modules/
+**/node_modules/
+
+# builds
+client/dist/
+*.tsbuildinfo
+
+# env
+.env
+**/.env
+!.env.example
+
+# logs / os
+*.log
+.DS_Store
+
+# Dependencies
+node_modules/
+
+# Environment files
+.env
+.env.local
+.env.production
+
+# Build output
+dist/
+build/
+
+# Logs
+logs
+*.log
+npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# VS Code
+.vscode/
+
+# Coverage
+coverage/

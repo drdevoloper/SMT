@@ -1,0 +1,48 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { color-scheme: dark; }
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: #0b0f17;
+  color: #e6e9ef;
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl border border-white/5 bg-night-800/80 backdrop-blur shadow-card;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition disabled:opacity-50;
+  }
+  .btn-gold { @apply btn bg-gold-500 text-night-900 hover:bg-gold-400; }
+  .btn-ghost { @apply btn border border-white/10 text-gray-200 hover:bg-white/5; }
+  .input {
+    @apply w-full rounded-xl border border-white/10 bg-night-900/70 px-3 py-2 text-sm text-gray-100
+           placeholder:text-gray-500 outline-none focus:border-gold-500/70 focus:ring-2 focus:ring-gold-500/20;
+  }
+  .label { @apply mb-1 block text-xs font-medium uppercase tracking-wide text-gray-400; }
+  .badge { @apply rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+}
+
+/* Highway background */
+.highway { position: fixed; inset: 0; z-index: -1; overflow: hidden; background:
+  radial-gradient(1200px 600px at 70% -10%, rgba(230,194,92,0.10), transparent 60%),
+  linear-gradient(180deg, #0b0f17 0%, #0d1320 60%, #0b0f17 100%); }
+.highway .road { position: absolute; bottom: 0; left: 0; right: 0; height: 34%;
+  background: linear-gradient(180deg, #141a27 0%, #0e131e 100%); border-top: 1px solid rgba(255,255,255,0.05); }
+.highway .lane { position: absolute; bottom: 16%; left: -20%; right: -20%; height: 3px;
+  background: repeating-linear-gradient(90deg, rgba(230,194,92,0.55) 0 40px, transparent 40px 90px);
+  animation: lane 2.2s linear infinite; }
+.highway .lorry { position: absolute; font-size: 26px; bottom: 20%; will-change: transform; opacity: 0.85;
+  filter: drop-shadow(0 6px 10px rgba(0,0,0,0.5)); }
+@keyframes lane { to { transform: translateX(90px); } }
+@media (prefers-reduced-motion: reduce) { .highway .lane, .highway .lorry { animation: none !important; } }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: #24314a; border-radius: 8px; }
