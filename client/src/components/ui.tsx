@@ -18,6 +18,11 @@ export function StatusBadge({ status }: { status: TripStatus }) {
   return <span className={`badge ${STATUS_STYLE[status] || 'bg-white/10'}`}>{status}</span>;
 }
 
-export function Field({ label, children }: { label: string; children: ReactNode }) {
-  return <div><label className="label">{label}</label>{children}</div>;
+export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <div>
+      <label className="label">{label}{hint && <span className="ml-1 normal-case tracking-normal opacity-70">· {hint}</span>}</label>
+      {children}
+    </div>
+  );
 }

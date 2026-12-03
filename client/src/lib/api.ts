@@ -12,13 +12,15 @@ export const getError = (e: unknown): string => {
 };
 
 // Generic Excel download for any /api/export/* endpoint.
-export async function downloadExport(path: string, fallbackName = 'export.xlsx') {
+export async function downloadExport(path: string, fallbackName = 'export.xlsx', open = false) {
   const res = await api.get(path, { responseType: 'blob' });
-  const cd = res.headers['content-disposition'] || '';
-  const match = /filename="?([^"]+)"?/.exec(cd);
-  const name = match ? match[1] : fallbackName;
+  const cd: string = res.headers['content-disposition'] || '';
+  const star = /filename\*=UTF-8''([^;]+)/i.exec(cd);
+  const plain = /filename="?([^";]+)"?/i.exec(cd);
+  const name = star ? decodeURIComponent(star[1]) : plain ? plain[1] : fallbackName;
   const url = URL.createObjectURL(res.data);
+  if (open) { window.open(url, '_blank', 'noopener'); setTimeout(() => URL.revokeObjectURL(url), 60_000); return; }
   const a = document.createElement('a');
-  a.href = url; a.download = name; a.click();
-  URL.revokeObjectURL(url);
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

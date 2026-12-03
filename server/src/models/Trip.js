@@ -2,65 +2,75 @@ import mongoose from 'mongoose';
 import { computeTrip } from '../utils/calc.js';
 import { fyStartYear } from '../utils/fy.js';
 
+// Optional amount: left blank -> null (exported as a blank cell, treated as 0 in formulas).
+// Existing documents keep whatever they already store (usually 0).
+const amt = { type: Number, default: null };
+// Persisted computed value (always a number).
 const num = { type: Number, default: 0 };
 
 export const TRIP_STATUSES = ['Booking', 'Vehicle Started', 'In Transit', 'Delivered', 'Completed', 'Cancelled'];
 
+// Column letters refer to the current SMT TRIP workbook layout (OCT-26 sheet, A..AJ).
 const tripSchema = new mongoose.Schema(
   {
-    // ---- Stage 1: Booking ----
-    date: { type: Date, required: true, index: true },
-    vehicleNo: { type: String, required: true, trim: true, uppercase: true, index: true },
-    driverName: { type: String, trim: true, default: '', index: true },
-    containerNo: { type: String, trim: true, uppercase: true, default: '', index: true },
-    partyName: { type: String, required: true, trim: true, index: true },
-    from: { type: String, required: true, trim: true },
-    to: { type: String, required: true, trim: true },
-    weight: { type: String, trim: true, default: '' },   // M.TON e.g. "24+"
-    size: { type: Number, default: 40 },                 // SIZE
-    imEx: { type: String, enum: ['IM', 'EX', ''], default: 'IM' },
-
-    partyFreight: num,        // K  FERIGHT (company income)
-    vehicleFreight: num,      // Q  FERIGHT (transport cost)
-    advanceReceived: num,     // L  ADVANCE
-    driverAdvance: num,       // AB driver advance
+    // ---- A. Booking ----
+    date: { type: Date, required: true, index: true },                                  // B  DATE
+    billNo: { type: String, trim: true, default: '', index: true },                     // C  Bill No
+    vehicleNo: { type: String, required: true, trim: true, uppercase: true, index: true }, // D  VEHICLE NO (free text)
+    containerNo: { type: String, trim: true, uppercase: true, default: '', index: true }, // E  condainer no
+    partyName: { type: String, trim: true, default: '', index: true },                  // F  PARTY  NAME
+    from: { type: String, trim: true, default: '' },                                    // G  FROM
+    to: { type: String, trim: true, default: '' },                                      // H  TO
+    weight: { type: String, trim: true, default: '' },                                  // I  M.TON e.g. "24+"
+    size: { type: Number, default: 40 },                                                // J  SIZE
+    imEx: { type: String, enum: ['IM', 'EX', ''], default: 'IM' },                     // K  IM/EX
+    driverName: { type: String, trim: true, default: '', index: true },                 // AE D.name (free text)
     remarks: { type: String, trim: true, default: '' },
 
-    // ---- Party side extras ----
-    loadingExp: num,          // part of M EXP
-    unloadingExp: num,        // part of M EXP
-    rBalance: num,            // N  R.Balance (received/adjustment)
-    halting: num,             // O  Halting (party)
+    // ---- B. Party accounting ----
+    partyFreight: amt,        // L  FERIGHT (1st) — company income
+    advanceReceived: amt,     // M  ADVANCE
+    loadingExp: amt,          // N  EXP (loading part)
+    unloadingExp: amt,        // N  EXP (unloading part)
+    rBalance: amt,            // O  R.Balance
+    halting: amt,             // P  Halting (party)
 
-    // ---- Stage 2: Vehicle Started / In Transit ----
-    fuelLitres: num,          // S  D.LITER
-    fuelRate: num,            // fuel rate (per litre)
-    fuelAmount: num,          // T  Rs
-    driverHalting: num,       // R  D.HALTING
-    toll: num,                // U  Toll Exp
-    vehicleExpense: num,      // W  v.exp
-    otherExpense: num,        // X  Other exp
-    driverBataOverride: { type: Number, default: null }, // optional manual bata
-    kmBefore: num,            // AF Befour.k.m
-    kmAfter: num,             // AE After K.M
+    // ---- C/D. Vehicle, fuel & driver ----
+    vehicleFreight: amt,      // R  FERIGHT (2nd) — driver/vehicle accounts only
+    driverHalting: amt,       // S  D.HALTING
+    fuelLitres: amt,          // T  D .LITER
+    fuelRate: amt,            //    rate per litre (helper for U)
+    fuelAmount: amt,          // U  Rs
+    toll: amt,                // V  Toll Exp
+    driverBataOverride: { type: Number, default: null }, // W  manual Driver pata (null = R*12%)
+    vehicleExpense: amt,      // X  v.exp
+    otherExpense: amt,        // Y  Other exp
+    vehicleBalanceOverride: { type: Number, default: null }, // AA typed value in historical rows
+    driverExpOverride: { type: Number, default: null },      // AB manual driver exp (null = S+W+X)
+    driverAdvance: amt,       // AC driver advance
+    kmAfter: amt,             // AF After K.M
+    kmBefore: amt,            // AG Befour.k.m
 
-    // ---- Stage 3: Completed ----
-    remainingReceived: num,   // remaining amount received from party
-    repairCost: num,          // per-trip repair/service cost
+    // ---- E. Completion ----
+    remainingReceived: amt,   // balance received from the party
+    repairCost: amt,          // per-trip repair/service cost
 
-    // ---- Computed (persisted) ----
-    driverBata: num,          // V  = VF*12%
-    partyBalance: num,        // P
-    tripExpense: num,         // Y
-    vehicleBalance: num,      // Z
-    driverExp: num,           // AA
-    driverBalance: num,       // AC
-    totalKM: num,             // AG
-    mileage: num,             // AH
-    brokerage: num,           // K-Q
-    profit: num,              // K-Q-tripExp
-    netProfit: num,           // profit - service
-    pendingBalance: num,
+    // ---- Computed (persisted on every save by calc.js) ----
+    driverBata: num,          // W
+    partyBalance: num,        // Q
+    tripExpense: num,         // Z
+    vehicleBalance: num,      // AA
+    driverExp: num,           // AB
+    driverBalance: num,       // AD
+    totalKM: num,             // AH
+    mileage: num,             // AI
+    brokerage: num,           // AJ P.balance = L-R
+    profit: num,              // L - Z
+    netProfit: num,           // profit - repairCost
+    pendingBalance: num,      // Q - remainingReceived
+
+    // ---- Billing link (set when the trip is put on a customer invoice) ----
+    invoiceId: { type: mongoose.Schema.Types.ObjectId, ref: 'Invoice', default: null, index: true },
 
     // ---- Lifecycle ----
     status: { type: String, enum: TRIP_STATUSES, default: 'Booking', index: true },
@@ -81,5 +91,6 @@ tripSchema.pre('save', function (next) {
 tripSchema.index({ vehicleNo: 1, date: -1 });
 tripSchema.index({ fyStartYear: 1, date: 1 });
 tripSchema.index({ driverName: 1, date: 1 });
+tripSchema.index({ partyName: 1, date: 1 });
 
 export default mongoose.model('Trip', tripSchema);

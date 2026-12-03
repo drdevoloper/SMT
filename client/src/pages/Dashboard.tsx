@@ -5,14 +5,15 @@ import {
   ResponsiveContainer, LineChart, Line, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Legend,
 } from 'recharts';
 import { Link } from 'react-router-dom';
-import { api, downloadExport, getError } from '../lib/api';
+import { api } from '../lib/api';
+import ExportMenu from '../components/ExportMenu';
 import { inr } from '../lib/format';
 import { Spinner, StatusBadge } from '../components/ui';
 import type { Trip } from '../lib/types';
 
 interface DashData {
   fy: { startYear: number; label: string };
-  cards: { income: number; tripExpenses: number; serviceExpenses: number; netProfit: number };
+  cards: { income: number; tripExpenses: number; serviceExpenses: number; netProfit: number; brokerage: number; outstanding: number; trips: number };
   series: { month: string; income: number; expense: number; netProfit: number }[];
   vehicleUtil: { vehicleNo: string; trips: number; income: number }[];
   driverRanking: { name: string; trips: number; earning: number }[];
@@ -22,18 +23,9 @@ interface DashData {
 const GOLD = '#e6c25c';
 const MONTHS = ['', 'Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec','Jan','Feb','Mar'];
 const tip = { background: 'var(--glass)', border: '1px solid var(--glass-brd)', borderRadius: 12, fontSize: 12, color: 'var(--text)' } as const;
-const EXPORTS = [
-  { label: 'Full Trip Register', path: '/api/export/trips' },
-  { label: 'Driver Statement', path: '/api/export/drivers' },
-  { label: 'Vehicle Service Register', path: '/api/export/service-register' },
-];
-
 export default function Dashboard() {
   const [fy, setFy] = useState<number | ''>('');
   const [month, setMonth] = useState('');
-  const [menu, setMenu] = useState(false);
-  const [busy, setBusy] = useState('');
-  const [err, setErr] = useState('');
 
   const { data: years } = useQuery({ queryKey: ['years'], queryFn: async () => (await api.get('/api/trips/years')).data.years as number[] });
   const { data, isLoading } = useQuery<DashData>({
@@ -46,18 +38,15 @@ export default function Dashboard() {
     },
   });
 
-  const runExport = async (path: string, label: string) => {
-    setErr(''); setBusy(label); setMenu(false);
-    try { await downloadExport(fy ? `${path}?fy=${fy}` : path); } catch (e) { setErr(getError(e)); } finally { setBusy(''); }
-  };
-
   if (isLoading || !data) return <div className="grid h-64 place-items-center"><Spinner /></div>;
   const c = data.cards;
   const cards = [
-    { t: 'Income', s: 'Party Freight received', v: inr(c.income), gold: true },
-    { t: 'Trip Expenses', s: 'Diesel, toll, bata, advance…', v: inr(c.tripExpenses) },
-    { t: 'Service Expenses', s: 'Tyre, engine, insurance…', v: inr(c.serviceExpenses) },
+    { t: 'Income', s: `Party Freight · ${c.trips} trips`, v: inr(c.income), gold: true },
+    { t: 'Trip Expenses', s: 'Total: EXP + diesel + toll + bata + v.exp + other', v: inr(c.tripExpenses) },
+    { t: 'Service Expenses', s: 'Service register + trip repairs', v: inr(c.serviceExpenses) },
     { t: 'Net Profit', s: 'Income − Trip − Service', v: inr(c.netProfit), gold: true },
+    { t: 'Brokerage', s: 'Party Freight − Vehicle Freight', v: inr(c.brokerage) },
+    { t: 'Outstanding', s: 'Pending party balances', v: inr(c.outstanding) },
   ];
 
   return (
@@ -76,21 +65,13 @@ export default function Dashboard() {
             <option value="">All months</option>
             {[3,4,5,6,7,8,9,10,11,0,1,2].map((m) => <option key={m} value={m}>{MONTHS[m + 1]}</option>)}
           </select>
-          <div className="relative">
-            <button className="btn-ghost" onClick={() => setMenu((v) => !v)}>{busy || '⬇ Export ▾'}</button>
-            {menu && (
-              <div className="card absolute right-0 z-20 mt-1 w-56 p-1.5">
-                {EXPORTS.map((x) => <button key={x.path} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-white/5" onClick={() => runExport(x.path, x.label)}>{x.label}</button>)}
-              </div>
-            )}
-          </div>
+          <ExportMenu fy={fy} />
           <Link to="/trips/new" className="btn-gold">+ New Trip</Link>
         </div>
       </div>
-      {err && <div className="rounded-lg bg-red-500/15 px-3 py-2 text-sm text-red-300">{err}</div>}
 
-      {/* 4 stat cards */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {/* stat cards */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
         {cards.map((k, i) => (
           <motion.div key={k.t} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}
             className={`card p-5 ${k.gold ? 'ring-1 ring-gold-500/25' : ''}`}>

@@ -8,9 +8,10 @@ const Login = lazy(() => import('./pages/Login'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Trips = lazy(() => import('./pages/Trips'));
 const TripForm = lazy(() => import('./pages/TripForm'));
-const Drivers = lazy(() => import('./pages/Drivers'));
 const Services = lazy(() => import('./pages/Services'));
 const Settings = lazy(() => import('./pages/Settings'));
+const Billing = lazy(() => import('./pages/Billing'));
+const InvoiceEditor = lazy(() => import('./pages/InvoiceEditor'));
 
 function Protected() {
   const { user, loading } = useAuth();
@@ -32,7 +33,12 @@ export default function App() {
                 <Route path="/trips" element={<Trips />} />
                 <Route path="/trips/new" element={<TripForm />} />
                 <Route path="/trips/:id" element={<TripForm />} />
-                <Route path="/drivers" element={<Drivers />} />
+                <Route path="/billing" element={<Billing />} />
+                <Route path="/billing/new" element={<InvoiceEditor />} />
+                <Route path="/billing/:id" element={<InvoiceEditor />} />
+                {/* Old master pages were removed — send stale bookmarks home. */}
+                <Route path="/drivers" element={<Navigate to="/trips" replace />} />
+                <Route path="/vehicles" element={<Navigate to="/trips" replace />} />
                 <Route path="/services" element={<Services />} />
                 <Route path="/settings" element={<Settings />} />
               </Route>

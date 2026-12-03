@@ -3,22 +3,27 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, getError, downloadExport } from '../lib/api';
 import { inr, shortDate, inputDate } from '../lib/format';
 import { Field, Spinner } from '../components/ui';
+import NumberInput from '../components/NumberInput';
+import { parseAmount } from '../lib/numeric';
 import { useAuth } from '../lib/auth';
 import { SERVICE_TYPES, type Service } from '../lib/types';
 
-const EMPTY = { date: inputDate(new Date().toISOString()), vehicleNo: '', serviceType: '', description: '', amount: 0, odometer: 0, remarks: '' };
+// Amounts are kept as text while typing (see lib/numeric.ts) — no forced 0.
+const EMPTY = () => ({ date: inputDate(new Date()), vehicleNo: '', serviceType: '', description: '', amount: '', odometer: '', remarks: '' });
 
 export default function Services() {
   const { user } = useAuth();
   const qc = useQueryClient();
-  const [f, setF] = useState<any>(EMPTY);
+  const [f, setF] = useState<Record<string, string>>(EMPTY);
   const [err, setErr] = useState('');
 
   const { data, isLoading } = useQuery({ queryKey: ['services'], queryFn: async () => (await api.get('/api/services')).data as { items: Service[] } });
-  const create = useMutation({ mutationFn: () => api.post('/api/services', f), onSuccess: () => { qc.invalidateQueries({ queryKey: ['services'] }); setF(EMPTY); }, onError: (e) => setErr(getError(e)) });
+  const create = useMutation({ mutationFn: () => api.post('/api/services', { ...f, vehicleNo: f.vehicleNo.trim(), amount: parseAmount(f.amount), odometer: parseAmount(f.odometer) }), onSuccess: () => { qc.invalidateQueries({ queryKey: ['services'] }); qc.invalidateQueries({ queryKey: ['dashboard'] }); setF(EMPTY()); }, onError: (e) => setErr(getError(e)) });
   const del = useMutation({ mutationFn: (id: string) => api.delete(`/api/services/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ['services'] }), onError: (e) => setErr(getError(e)) });
 
-  const set = (k: string, v: any) => setF((s: any) => ({ ...s, [k]: (k === 'amount' || k === 'odometer') ? Number(v) : v }));
+  const set = (k: string, v: string) => setF((s) => ({ ...s, [k]: v }));
+  const amountOk = typeof parseAmount(f.amount) === 'number' && (parseAmount(f.amount) as number) > 0;
+  const odoOk = parseAmount(f.odometer) !== undefined;
   const total = data?.items.reduce((a, r) => a + r.amount, 0) ?? 0;
 
   return (
@@ -44,9 +49,9 @@ export default function Services() {
               </select>
             </Field>
             <Field label="Description"><input className="input" value={f.description} onChange={(e) => set('description', e.target.value)} /></Field>
-            <Field label="Amount"><input type="number" className="input" value={f.amount} onChange={(e) => set('amount', e.target.value)} /></Field>
-            <Field label="Odometer (KM)"><input type="number" className="input" value={f.odometer} onChange={(e) => set('odometer', e.target.value)} /></Field>
-            <button className="btn-gold w-full" disabled={create.isPending || !f.vehicleNo || !f.serviceType || !f.amount} onClick={() => { setErr(''); create.mutate(); }}>
+            <Field label="Amount"><NumberInput value={f.amount} onChange={(v) => set('amount', v)} invalid={f.amount !== '' && !amountOk} /></Field>
+            <Field label="Odometer (KM)"><NumberInput value={f.odometer} onChange={(v) => set('odometer', v)} invalid={!odoOk} /></Field>
+            <button className="btn-gold w-full" disabled={create.isPending || !f.vehicleNo.trim() || !f.serviceType || !amountOk || !odoOk} onClick={() => { setErr(''); create.mutate(); }}>
               {create.isPending ? 'Saving…' : 'Add Service'}
             </button>
           </div>

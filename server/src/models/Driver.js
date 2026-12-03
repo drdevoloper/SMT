@@ -1,3 +1,5 @@
+// LEGACY — the Driver Master page was removed; drivers are typed directly on each trip.
+// The model is kept only so the existing "drivers" collection is documented and left untouched.
 import mongoose from 'mongoose';
 
 const driverSchema = new mongoose.Schema(

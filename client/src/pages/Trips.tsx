@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { api, getError, downloadExport } from '../lib/api';
+import { api, getError } from '../lib/api';
+import ExportMenu from '../components/ExportMenu';
 import { inr, shortDate } from '../lib/format';
 import { Spinner, StatusBadge } from '../components/ui';
 import { useAuth } from '../lib/auth';
@@ -33,7 +34,6 @@ export default function Trips() {
     onError: (e) => setErr(getError(e)),
   });
 
-  const exportFY = async () => { try { await downloadExport(flt.fy ? `/api/export/trips?fy=${flt.fy}` : '/api/export/trips'); } catch (e) { setErr(getError(e)); } };
 
   return (
     <div className="space-y-4">
@@ -43,7 +43,7 @@ export default function Trips() {
           <p className="text-sm" style={{ color: 'var(--muted)' }}>{data?.total ?? 0} records</p>
         </div>
         <div className="flex gap-2">
-          <button className="btn-ghost" onClick={exportFY}>⬇ Excel</button>
+          <ExportMenu fy={flt.fy ? Number(flt.fy) : ''} />
           <Link to="/trips/new" className="btn-gold">+ New Trip</Link>
         </div>
       </div>
@@ -77,12 +77,13 @@ export default function Trips() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="text-left text-xs uppercase" style={{ color: 'var(--muted)', background: 'rgba(255,255,255,0.04)' }}>
-                <tr>{['Date','Vehicle','Driver','Party','Route','Party ₹','Vehicle ₹','Trip Exp','Profit','Pending','Status',''].map((h) => <th key={h} className="px-3 py-2.5 font-medium">{h}</th>)}</tr>
+                <tr>{['Date','Bill','Vehicle','Driver','Party','Route','Party ₹','Vehicle ₹','Trip Exp','Profit','Pending','Status',''].map((h) => <th key={h} className="px-3 py-2.5 font-medium">{h}</th>)}</tr>
               </thead>
               <tbody>
                 {data?.items.map((t) => (
                   <tr key={t._id} className="border-t hover:bg-white/5" style={{ borderColor: 'var(--glass-brd)' }}>
                     <td className="whitespace-nowrap px-3 py-2.5">{shortDate(t.date)}</td>
+                    <td className="px-3 py-2.5" style={{ color: 'var(--muted)' }}>{t.billNo || '—'}</td>
                     <td className="px-3 py-2.5 font-medium">{t.vehicleNo}</td>
                     <td className="px-3 py-2.5">{t.driverName || '—'}</td>
                     <td className="px-3 py-2.5">{t.partyName}</td>
@@ -91,7 +92,7 @@ export default function Trips() {
                     <td className="px-3 py-2.5">{inr(t.vehicleFreight)}</td>
                     <td className="px-3 py-2.5">{inr(t.tripExpense)}</td>
                     <td className="px-3 py-2.5 text-gold-400">{inr(t.profit)}</td>
-                    <td className="px-3 py-2.5">{t.pendingBalance > 0 ? <span className="text-amber-400">{inr(t.pendingBalance)}</span> : '—'}</td>
+                    <td className="px-3 py-2.5">{t.pendingBalance > 0 ? <span className="text-amber-400">{inr(t.pendingBalance)}</span> : t.pendingBalance < 0 ? <span className="text-sky-300" title="Overpaid / credit">{inr(t.pendingBalance)}</span> : '—'}</td>
                     <td className="px-3 py-2.5"><StatusBadge status={t.status} /></td>
                     <td className="px-3 py-2.5">
                       <div className="flex justify-end gap-2">
@@ -101,7 +102,7 @@ export default function Trips() {
                     </td>
                   </tr>
                 ))}
-                {!data?.items.length && <tr><td colSpan={12} className="px-4 py-10 text-center" style={{ color: 'var(--muted)' }}>No trips found</td></tr>}
+                {!data?.items.length && <tr><td colSpan={13} className="px-4 py-10 text-center" style={{ color: 'var(--muted)' }}>No trips found</td></tr>}
               </tbody>
             </table>
           </div>

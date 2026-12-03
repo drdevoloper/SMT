@@ -44,6 +44,18 @@
    ```
 4. Deploy. The `netlify.toml` adds the SPA redirect and security headers.
 
+## 3b. Upgrading an existing deployment (billing release)
+No new environment variables are required. Before deploying:
+1. **Back up Atlas** (Atlas → cluster → Backup → take snapshot, or `mongodump --uri "$MONGO_URI" --out backup-YYYYMMDD`).
+2. Deploy the backend, then the frontend. New collections (`invoices`, `invoicepayments`,
+   `companysettings`, `counters`) and new indexes are created automatically; existing
+   collections (`trips`, `services`, `users`, `drivers`, `vehicles`, `auditlogs`) are not modified.
+3. Optional, read-only check of earlier Excel imports: `node src/migrate.js "SMT TRIP 26-27.xlsx" --verify`.
+4. Optional: refresh stored computed columns with the corrected formulas:
+   `npm run recalc` (dry run) then `npm run recalc -- --apply`.
+5. Log in → **Settings → Invoice details**: enter company, GSTIN/PAN, bank details, logo and
+   the next bill number.
+
 ## 4. Final wiring
 - Set Railway `CLIENT_ORIGIN` to the exact Netlify URL (comma-separate multiple origins).
 - Redeploy the backend so CORS trusts the frontend.

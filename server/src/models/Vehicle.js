@@ -1,3 +1,5 @@
+// LEGACY — the Vehicle Registry page was removed; vehicle numbers are typed directly on each trip.
+// The model is kept only so the existing "vehicles" collection is documented and left untouched.
 import mongoose from 'mongoose';
 
 const vehicleSchema = new mongoose.Schema(

@@ -3,10 +3,10 @@ import { useAuth } from '../lib/auth';
 import { useTheme } from '../lib/theme';
 import Hero from './Hero';
 
-const nav = [
+const NAV: { to: string; label: string; icon: string; end?: boolean; admin?: boolean }[] = [
   { to: '/', label: 'Dashboard', icon: '📊', end: true },
   { to: '/trips', label: 'Trips', icon: '🚚' },
-  { to: '/drivers', label: 'Drivers & Vehicles', icon: '🧑‍✈️' },
+  { to: '/billing', label: 'Billing', icon: '🧾', admin: true },
   { to: '/services', label: 'Service Expenses', icon: '🔧' },
   { to: '/settings', label: 'Settings', icon: '⚙️' },
 ];
@@ -15,6 +15,7 @@ export default function Layout() {
   const { user, logout } = useAuth();
   const { mode, toggle } = useTheme();
   const navigate = useNavigate();
+  const nav = NAV.filter((n) => !n.admin || user?.role === 'admin');
   const doLogout = async () => { await logout(); navigate('/login'); };
 
   return (

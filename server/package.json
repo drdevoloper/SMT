@@ -1,7 +1,7 @@
 {
   "name": "tms-server",
   "version": "1.0.0",
-  "description": "Transport Management System API",
+  "description": "SMT Transport Management System API",
   "type": "module",
   "main": "src/index.js",
   "engines": {
@@ -11,7 +11,10 @@
     "start": "node src/index.js",
     "dev": "nodemon src/index.js",
     "seed": "node src/seed.js",
-    "migrate": "node src/migrate.js"
+    "migrate": "node src/migrate.js",
+    "test": "node --test test/*.test.js",
+    "test:integration": "node --test test/integration/*.test.js",
+    "recalc": "node src/scripts/recalc-trips.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
@@ -26,6 +29,7 @@
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.5.1",
     "morgan": "^1.10.0",
+    "pdfkit": "^0.17.2",
     "xss": "^1.0.15",
     "zod": "^3.23.8"
   },

@@ -5,6 +5,7 @@ import { useAuth } from '../lib/auth';
 import { useTheme } from '../lib/theme';
 import { Field, Spinner } from '../components/ui';
 import type { User } from '../lib/types';
+import CompanySettingsForm from '../components/CompanySettingsForm';
 
 export default function Settings() {
   const { user } = useAuth();
@@ -24,7 +25,7 @@ export default function Settings() {
 
   return (
     <div className="space-y-4">
-      <div><h1 className="text-xl font-bold">Settings</h1><p className="text-sm" style={{ color: 'var(--muted)' }}>Account, appearance & user access · manage vehicles from the Drivers page</p></div>
+      <div><h1 className="text-xl font-bold">Settings</h1><p className="text-sm" style={{ color: 'var(--muted)' }}>Account, appearance, user access & invoice company details</p></div>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="card p-5">
@@ -49,6 +50,14 @@ export default function Settings() {
             <button className="btn-gold w-full" disabled={changePw.isPending || !pw.currentPassword || pw.newPassword.length < 8} onClick={() => { setPwMsg(''); changePw.mutate(); }}>{changePw.isPending ? 'Saving…' : 'Update Password'}</button>
           </div>
         </section>
+
+        {isAdmin && (
+          <section className="card p-5 lg:col-span-2">
+            <h3 className="mb-1 text-sm font-semibold text-gold-400">Invoice details</h3>
+            <p className="mb-4 text-xs" style={{ color: 'var(--muted)' }}>Printed on every customer invoice. Issued invoices keep the details they were issued with.</p>
+            <CompanySettingsForm />
+          </section>
+        )}
 
         {isAdmin && (
           <section className="card p-5">

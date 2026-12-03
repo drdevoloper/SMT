@@ -2,56 +2,71 @@ import { Router } from 'express';
 import Trip from '../models/Trip.js';
 import Service from '../models/Service.js';
 import { requireAuth } from '../middleware/auth.js';
-import { buildTripWorkbook, buildDriverStatement, buildRegister } from '../utils/excel.js';
+import { buildTripWorkbook, buildDriverStatement, buildPartyWorkbook, buildRegister, groupBy } from '../utils/excel.js';
 import { fyRange, fyStartYear, workbookName, fyLabel } from '../utils/fy.js';
+import { tripFilter } from './trips.js';
 import { audit } from '../utils/audit.js';
 
 const router = Router();
 router.use(requireAuth);
 
+// Content-Disposition with a safe ASCII fallback + RFC 5987 UTF-8 name.
 function send(res, wb, filename) {
+  const ascii = filename.replace(/[^\x20-\x7E]/g, '_').replace(/["\\]/g, '');
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.setHeader('Content-Disposition', `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename)}`);
   return wb.xlsx.write(res).then(() => res.end());
 }
 const getFY = (req) => (req.query.fy ? parseInt(req.query.fy) : fyStartYear(new Date()));
+const fileSafe = (s) => String(s).replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
 
-// 1) FULL TRIP REGISTER — financial-year workbook (SMT TRIP YYYY-YY.xlsx), sheets APR..MAR.
+// Trips of a financial year, excluding deleted and cancelled trips.
+async function fyTrips(fy, extra = {}) {
+  const filter = { ...tripFilter({ fy: String(fy), ...extra }), status: { $ne: 'Cancelled' } };
+  return Trip.find(filter).sort({ date: 1, createdAt: 1 }).lean();
+}
+
+// 1) FULL TRIP REGISTER — "SMT TRIP YYYY-YY.xlsx", 12 sheets APR..MAR, workbook layout + formulas.
 router.get('/trips', async (req, res, next) => {
   try {
     const fy = getFY(req);
-    const { start, end } = fyRange(fy);
-    const [trips, services] = await Promise.all([
-      Trip.find({ isDeleted: false, date: { $gte: start, $lt: end } }).sort({ date: 1 }).lean(),
-      Service.find({ isDeleted: false, date: { $gte: start, $lt: end } }).sort({ date: 1 }).lean(),
-    ]);
-    const wb = await buildTripWorkbook(fy, trips, services);
+    const trips = await fyTrips(fy);
+    const wb = await buildTripWorkbook(fy, trips);
     await audit(req, 'EXPORT_TRIPS', 'Trip', null, { fy, count: trips.length });
     await send(res, wb, workbookName(fy));
   } catch (e) { next(e); }
 });
 
-// 2) DRIVER STATEMENT — one sheet per driver (or ?name= for one). Mirrors d.muniyasame.
-router.get('/drivers', async (req, res, next) => {
+// 2) PARTY-WISE REGISTER — ?name=<party> for one party, otherwise one sheet per party.
+router.get('/party', async (req, res, next) => {
   try {
     const fy = getFY(req);
-    const { start, end } = fyRange(fy);
-    const q = { isDeleted: false, date: { $gte: start, $lt: end }, driverName: { $nin: ['', null] } };
-    if (req.query.name) q.driverName = new RegExp('^' + req.query.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i');
-    const trips = await Trip.find(q).sort({ date: 1 }).lean();
-    const byDriver = new Map();
-    for (const t of trips) {
-      const key = t.driverName || 'Unassigned';
-      if (!byDriver.has(key)) byDriver.set(key, { name: key, vehicleNo: t.vehicleNo, trips: [] });
-      byDriver.get(key).trips.push(t);
-    }
-    const wb = await buildDriverStatement([...byDriver.values()]);
-    await audit(req, 'EXPORT_DRIVERS', 'Driver', null, { fy });
-    await send(res, wb, req.query.name ? `Driver Statement - ${req.query.name}.xlsx` : `Driver Statement ${fyLabel(fy)}.xlsx`);
+    const name = String(req.query.name || '').trim();
+    const trips = await fyTrips(fy, name ? { partyExact: name } : {});
+    const parties = groupBy(trips, 'partyName');
+    const wb = await buildPartyWorkbook(fy, parties);
+    await audit(req, 'EXPORT_PARTY', 'Trip', null, { fy, party: name || 'ALL', count: trips.length });
+    await send(res, wb, name ? `Party Statement - ${fileSafe(name)} ${fyLabel(fy)}.xlsx` : `Party-wise Trips ${fyLabel(fy)}.xlsx`);
   } catch (e) { next(e); }
 });
 
-// 3) VEHICLE SERVICE REGISTER — repair ledger only (vehicle, date, type, amount). No trip data.
+// 3) DRIVER STATEMENT — ?name=<driver> for one driver, otherwise one sheet per driver.
+//    Uses VEHICLE freight only; party freight is never included.
+router.get('/drivers', async (req, res, next) => {
+  try {
+    const fy = getFY(req);
+    const name = String(req.query.name || '').trim();
+    const trips = await fyTrips(fy, name ? { driverExact: name } : {});
+    // Strip customer-side money before it reaches the workbook builder at all.
+    const safe = trips.map(({ partyFreight, advanceReceived, rBalance, halting, partyBalance, pendingBalance, remainingReceived, brokerage, profit, netProfit, ...t }) => t);
+    const drivers = groupBy(safe, 'driverName');
+    const wb = await buildDriverStatement(drivers);
+    await audit(req, 'EXPORT_DRIVERS', 'Trip', null, { fy, driver: name || 'ALL', count: trips.length });
+    await send(res, wb, name ? `Driver Statement - ${fileSafe(name)} ${fyLabel(fy)}.xlsx` : `Driver Statement ${fyLabel(fy)}.xlsx`);
+  } catch (e) { next(e); }
+});
+
+// 4) VEHICLE SERVICE REGISTER — repair ledger only (vehicle, date, type, amount). Unchanged behaviour.
 router.get('/service-register', async (req, res, next) => {
   try {
     const fy = getFY(req);
