@@ -2,7 +2,7 @@ import { Router } from 'express';
 import Trip from '../models/Trip.js';
 import Service from '../models/Service.js';
 import { requireAuth } from '../middleware/auth.js';
-import { buildTripWorkbook, buildDriverStatement, buildPartyWorkbook, buildRegister, groupBy } from '../utils/excel.js';
+import { buildTripWorkbook, buildDriverStatement, buildPartyWorkbook, buildRegister, buildExpenseWorkbook, groupBy } from '../utils/excel.js';
 import { fyRange, fyStartYear, workbookName, fyLabel } from '../utils/fy.js';
 import { tripFilter } from './trips.js';
 import { audit } from '../utils/audit.js';
@@ -71,8 +71,8 @@ router.get('/service-register', async (req, res, next) => {
   try {
     const fy = getFY(req);
     const { start, end } = fyRange(fy);
-    const rows = await Service.find({ isDeleted: false, date: { $gte: start, $lt: end } })
-      .sort({ vehicleNo: 1, date: 1 }).lean();
+    const rows = (await Service.find({ isDeleted: false, date: { $gte: start, $lt: end } })
+      .sort({ vehicleNo: 1, date: 1 }).lean()).filter((r) => (r.category || 'Vehicle') === 'Vehicle');
     const cols = [
       { header: 'Vehicle No', key: 'vehicleNo', width: 16 },
       { header: 'Date', key: 'date', date: true, width: 12 },
@@ -82,6 +82,21 @@ router.get('/service-register', async (req, res, next) => {
     ];
     await audit(req, 'EXPORT_SERVICE_REGISTER', 'Service', null, { fy, count: rows.length });
     await send(res, await buildRegister('Vehicle Service Register', cols, rows), `Vehicle Service Register ${fyLabel(fy)}.xlsx`);
+  } catch (e) { next(e); }
+});
+
+// 5) EXPENSE REGISTER — every category (Vehicle, Office, Salary, Home, Other), with per-category totals.
+router.get('/expenses', async (req, res, next) => {
+  try {
+    const fy = getFY(req);
+    const { start, end } = fyRange(fy);
+    const cat = String(req.query.category || '');
+    const rows = (await Service.find({ isDeleted: false, date: { $gte: start, $lt: end } }).sort({ date: 1 }).lean())
+      .map((r) => ({ ...r, category: r.category || 'Vehicle' }))
+      .filter((r) => !cat || r.category === cat);
+    const wb = await buildExpenseWorkbook(fyLabel(fy), rows);
+    await audit(req, 'EXPORT_EXPENSES', 'Service', null, { fy, category: cat || 'ALL', count: rows.length });
+    await send(res, wb, `Expenses ${cat ? cat + ' ' : ''}${fyLabel(fy)}.xlsx`);
   } catch (e) { next(e); }
 });
 

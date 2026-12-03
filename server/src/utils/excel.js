@@ -256,6 +256,57 @@ export async function buildRegister(title, columns, rows) {
   return wb;
 }
 
+/* ============================================================================
+ * 5) EXPENSE REGISTER — all categories, one "All" sheet + one sheet per category,
+ *    with a category summary at the top of the "All" sheet.
+ * ==========================================================================*/
+export const EXPENSE_HEADERS = ['S.NO', 'DATE', 'CATEGORY', 'TYPE', 'VEHICLE NO', 'DESCRIPTION', 'REMARKS', 'AMOUNT'];
+
+function addExpenseSheet(wb, name, rows, fyText, withSummary) {
+  const ws = wb.addWorksheet(sheetSafe(wb, name, 'Expenses'), { pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1 } });
+  [6, 10, 10, 18, 13, 34, 24, 12].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+  ws.getCell('A1').value = `${name} expenses — FY ${fyText}`;
+  ws.getCell('A1').font = { bold: true, size: 12 };
+  let r = 3;
+  if (withSummary) {
+    const cats = [...new Set(rows.map((x) => x.category))];
+    for (const c of cats) {
+      ws.getCell(`G${r}`).value = c;
+      ws.getCell(`H${r}`).value = round(rows.filter((x) => x.category === c).reduce((a, x) => a + n(x.amount), 0));
+      ws.getCell(`G${r}`).font = { bold: true };
+      r++;
+    }
+    r++;
+  }
+  const hdr = ws.getRow(r);
+  hdr.values = EXPENSE_HEADERS;
+  styleHeader(hdr, { size: 10, bold: true, height: 20, font: 'Calibri' });
+  hdr.eachCell((c) => { c.border = thin(); });
+  const first = r + 1;
+  rows.forEach((x, i) => {
+    const row = ws.getRow(first + i);
+    row.values = [i + 1, fmtWorkbookDate(x.date), x.category, x.serviceType || '', x.vehicleNo || '', x.description || '', x.remarks || '', round(x.amount)];
+    row.eachCell({ includeEmpty: true }, (c) => { c.border = thin(); });
+  });
+  const tr = ws.getRow(first + rows.length);
+  tr.getCell('G').value = 'TOTAL';
+  tr.getCell('H').value = rows.length ? { formula: `SUM(H${first}:H${first + rows.length - 1})`, result: round(rows.reduce((a, x) => a + n(x.amount), 0)) } : 0;
+  tr.eachCell((c) => { c.font = { bold: true }; c.border = thin(); });
+  return ws;
+}
+
+export async function buildExpenseWorkbook(fyText, rows) {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'SMT Transport Management System';
+  const sorted = [...rows].sort(byDate);
+  addExpenseSheet(wb, 'All', sorted, fyText, true);
+  for (const c of ['Vehicle', 'Office', 'Salary', 'Home', 'Other']) {
+    const list = sorted.filter((x) => x.category === c);
+    if (list.length) addExpenseSheet(wb, c, list, fyText, false);
+  }
+  return wb;
+}
+
 /** Group trips by a name field, case/space-insensitively, keeping the first spelling seen. */
 export function groupBy(trips, field) {
   const map = new Map();

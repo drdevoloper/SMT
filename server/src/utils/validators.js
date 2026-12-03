@@ -62,15 +62,21 @@ export const tripCreateSchema = z.object(tripFields).strip();
 // Update — every field optional; updates the same row (no duplicates).
 export const tripUpdateSchema = z.object(tripFields).partial().strip();
 
+// Expenses (vehicle service, office, salary, home, other). Vehicle number only for Vehicle.
+const EXPENSE_CATEGORIES = ['Vehicle', 'Office', 'Salary', 'Home', 'Other'];
 export const serviceSchema = z.object({
   date: z.coerce.date(),
-  vehicleNo: z.string().min(3).max(20),
-  serviceType: z.enum(['Tyre','Engine','Oil','Insurance','FC','Permit','Road Tax','Battery','Maintenance','Repairs','Workshop','Other']),
+  category: z.enum(EXPENSE_CATEGORIES).optional().default('Vehicle'),
+  vehicleNo: z.string().trim().max(20).optional().default(''),
+  serviceType: z.string().trim().min(1, 'Choose an expense type').max(40),
   description: z.string().max(300).optional().default(''),
   amount: z.preprocess(toNum, z.number({ required_error: 'Amount is required', invalid_type_error: 'Amount must be a number' }).finite().min(0).max(LIMIT)),
   odometer: amount,
   nextDueDate: z.coerce.date().optional().nullable(),
   remarks: z.string().max(300).optional().default(''),
+}).strip().superRefine((v, ctx) => {
+  if (v.category === 'Vehicle' && v.vehicleNo.length < 3) ctx.addIssue({ code: 'custom', path: ['vehicleNo'], message: 'Vehicle number is required for vehicle expenses' });
+  if (v.category !== 'Vehicle') v.vehicleNo = v.vehicleNo || '';
 });
 
 export const vehicleSchema = z.object({
