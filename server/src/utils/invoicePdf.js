@@ -5,7 +5,7 @@
 import PDFDocument from 'pdfkit';
 import { fileURLToPath } from 'node:url';
 import { fmtLongDate } from './fy.js';
-import { amountInWords } from './invoiceCalc.js';
+import { amountInWords, invoiceRows, grouped } from './invoiceCalc.js';
 
 const FONT = fileURLToPath(new URL('../../assets/fonts/DejaVuSans.ttf', import.meta.url));
 const FONT_BOLD = fileURLToPath(new URL('../../assets/fonts/DejaVuSans-Bold.ttf', import.meta.url));
@@ -82,13 +82,15 @@ function draw(doc, d) {
   const bt = d.billTo || {};
   const toBody = [bt.name, bt.address, bt.gstin ? `GSTIN: ${bt.gstin}` : '', bt.stateName ? `State: ${bt.stateName}` : '', bt.phone ? `Ph: ${bt.phone}` : ''].filter(Boolean).join('\n');
   doc.font('R').fontSize(9.5);
-  const toH = Math.max(70, 30 + doc.heightOfString(toBody, { width: leftW - 30 }) + 8);
+  const toH = Math.max(d.movementDate ? 96 : 70, 30 + doc.heightOfString(toBody, { width: leftW - 30 }) + 8);
   doc.rect(L, y, W, toH).stroke();
   doc.moveTo(L + leftW, y).lineTo(L + leftW, y + toH).stroke();
   doc.font('B').fontSize(10.5).text('TO:', L + 6, y + 14);
   doc.font('R').fontSize(9.5).text(toBody, L + 16, y + 30, { width: leftW - 30 });
   doc.font('B').fontSize(10.5).text(`INVOICE NO: ${d.invoiceNo || 'DRAFT'}`, L + leftW + 6, y + 14, { width: rightW - 12 });
   doc.font('B').fontSize(10.5).text(`DATE: ${fmtLongDate(d.invoiceDate)}`, L + leftW + 6, y + 40, { width: rightW - 12 });
+  let ry = y + 56;
+  if (d.movementDate) { doc.font('B').fontSize(10.5).text(`MOVEMENT DATE: ${fmtLongDate(d.movementDate)}`, L + leftW + 6, Math.max(ry, y + toH - 22), { width: rightW - 12 }); ry += 16; }
   if (d.dueDate) doc.font('R').fontSize(8.5).text(`Due date: ${fmtLongDate(d.dueDate)}`, L + leftW + 6, y + 56, { width: rightW - 12 });
   y += toH;
   const pair = (a, av, b, bv) => {
@@ -114,38 +116,25 @@ function draw(doc, d) {
   cols.forEach((col, i) => doc.font('B').fontSize(8.5).text(col.h, xs[i], y + 8, { width: col.w, align: 'center' }));
   y += 24;
   const rowsTop = y;
-  const lines = d.lines || [];
-  for (const l of lines) {
-    const desc = [l.description, l.tripDate ? fmtLongDate(l.tripDate) : '', (l.from || l.to) ? `${l.from || ''} → ${l.to || ''}` : ''].filter(Boolean).join('  ·  ');
-    const cells = [l.vehicleNo, l.containerNo, l.size, l.weight, `${money(l.rate)}${Number(l.qty) !== 1 ? ` × ${l.qty}` : ''}`, money(l.amount)];
-    cells.forEach((v, i) => doc.font('R').fontSize(8.5).text(String(v ?? ''), xs[i] + 2, y + 8, { width: cols[i].w - 4, align: 'center' }));
-    let rh = 24;
-    if ((desc && lines.length > 1) || l.description) {
-      doc.font('R').fontSize(7).fillColor('#444').text(desc, xs[0] + 4, y + 21, { width: W - cols[5].w - 8 }).fillColor('#000');
-      rh = 34;
-    }
-    y += rh;
-    if (y > 640 && l !== lines[lines.length - 1]) { closeTable(); doc.addPage(); y = 40; }
-  }
-  y = Math.max(y, rowsTop + 64); // template keeps a tall item area
-  // extra rows: charges, discount, tax, round off
   const t = d.totals || {};
-  const extra = [];
-  const hasExtras = (d.charges || []).some((x) => Number(x.amount)) || Number(t.discount) || Number(t.taxTotal) || Number(t.roundOff);
-  if (hasExtras) extra.push(['Sub Total', t.lines]);
-  for (const ch of d.charges || []) if (Number(ch.amount)) extra.push([ch.label || 'Additional charge', ch.amount]);
-  if (Number(t.discount)) extra.push(['Less: Discount', -t.discount]);
-  if (hasExtras && (Number(t.taxTotal) || Number(t.discount) || (d.charges || []).length)) extra.push(['Taxable Value', t.taxable]);
-  const rate = Number(d.tax?.rate) || 0;
-  if (Number(t.cgst)) extra.push([`CGST @ ${rate / 2}%`, t.cgst]);
-  if (Number(t.sgst)) extra.push([`SGST @ ${rate / 2}%`, t.sgst]);
-  if (Number(t.igst)) extra.push([`IGST @ ${rate}%`, t.igst]);
-  if (d.tax?.reverseCharge && Number(t.taxTotal)) extra.push(['Tax payable by recipient (reverse charge) — not included', null]);
-  if (Number(t.roundOff)) extra.push(['Round off', t.roundOff]);
+  const { rows, extra } = invoiceRows(d);
   function closeTable() {
     doc.rect(L, tableTop, W, y - tableTop).stroke();
     for (let i = 1; i < cols.length; i++) doc.moveTo(xs[i], tableTop).lineTo(xs[i], y).stroke();
   }
+  rows.forEach((r, ri) => {
+    r.cells.forEach((v, i) => {
+      const txt = String(v ?? '');
+      doc.font('R').fontSize(8.5);
+      if (doc.widthOfString(txt) > cols[i].w - 6) doc.fontSize(7.2); // long date ranges stay on one line where possible
+      doc.text(txt, xs[i] + 2, y + 8, { width: cols[i].w - 4, align: 'center' });
+    });
+    let rh = 24;
+    if (r.sub) { doc.font('R').fontSize(7).fillColor('#444').text(r.sub, xs[0] + 4, y + 21, { width: W - cols[5].w - 8 }).fillColor('#000'); rh = 34; }
+    y += rh;
+    if (y > 640 && ri < rows.length - 1) { closeTable(); doc.addPage(); y = 40; }
+  });
+  y = Math.max(y + 8, rowsTop + 64); // template keeps a tall item area
   closeTable();
   for (const [label, v] of extra) {
     doc.rect(L, y, W, 18).stroke();
@@ -166,11 +155,14 @@ function draw(doc, d) {
 
   // ---- 5. Words + total -----------------------------------------------------
   const wordsW = Math.round(W * 0.6);
-  doc.rect(L, y, W, 34).stroke();
-  doc.moveTo(L + wordsW, y).lineTo(L + wordsW, y + 34).stroke();
-  doc.font('B').fontSize(8.5).text('RUPEES: ', L + 6, y + 12, { continued: true, width: wordsW - 12 }).font('B').text(amountInWords(t.total));
-  doc.font('B').fontSize(9.5).text(`TOTAL AMOUNT: ₹ ${money(t.total)}`, L + wordsW + 6, y + 12, { width: W - wordsW - 12 });
-  y += 34 + 12;
+  const hasAdv = Number(t.advance) > 0;
+  const boxH = hasAdv ? 50 : 34;
+  doc.rect(L, y, W, boxH).stroke();
+  doc.moveTo(L + wordsW, y).lineTo(L + wordsW, y + boxH).stroke();
+  doc.font('B').fontSize(8.5).text('RUPEES: ', L + 6, y + boxH / 2 - 5, { continued: true, width: wordsW - 12 }).font('B').text(amountInWords(t.total));
+  doc.font('B').fontSize(9.5).text(`TOTAL AMOUNT: ₹ ${grouped(t.total)}`, L + wordsW + 6, y + (hasAdv ? 10 : 12), { width: W - wordsW - 12 });
+  if (hasAdv) doc.font('B').fontSize(9.5).text(`BALANCE AMOUNT: ₹ ${grouped(t.balanceDue)}`, L + wordsW + 6, y + 30, { width: W - wordsW - 12 });
+  y += boxH + 12;
 
   // ---- 6. Bank details + signature ------------------------------------------
   const b = c.bank || {};

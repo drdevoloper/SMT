@@ -106,6 +106,18 @@ and no un-voided payments. Payments can be voided with a reason (never deleted).
 `POST /api/invoices/:id/payments/:pid/void`, `GET /api/invoices/:id/pdf[?download=1]`,
 `GET|PUT /api/settings/company`, `GET /api/export/party`.
 
+## 5a. Bill 2864 layout — advance, balance, movement date, charge rows
+- **Advance received** on the invoice: filled automatically with the party advance of the trips
+  you add (editable). Printed as `Advance | Received | … | (-) 46000` inside the table.
+  TOTAL AMOUNT stays the bill value (81,500, also in words); **BALANCE AMOUNT** = total − advance
+  (35,500). The advance counts as already received: outstanding = total − advance − payments,
+  and the invoice is Paid when advance + payments reach the total.
+- **Charge rows** print inside the item table: Label | Detail | | `rate /unit` | `rate X qty` | amount
+  (e.g. Halting | 25.11.2026 – 01.12.2026 | | 3500 /day | 3500 X 7 | 24500). With a rate the
+  amount is rate × qty; without one, the typed amount is used.
+- **Movement date** printed under the invoice date (defaults to the first trip's date).
+- PDF and live preview share one row builder (`invoiceRows`), tested against bill 2864.
+
 ## 5b. Expenses (Vehicle, Office, Salary, Home, Other)
 The Service Expenses page is now **Expenses** with five categories. Records stay in the existing
 `services` collection; old records have no category and count as **Vehicle**.

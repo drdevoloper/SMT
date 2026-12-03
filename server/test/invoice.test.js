@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeInvoiceTotals, effectiveStatus, balanceOf, amountInWords, indianWords, lineFromTrip, dueDateFor, formatInvoiceNo } from '../src/utils/invoiceCalc.js';
+import { computeInvoiceTotals, invoiceRows, effectiveStatus, balanceOf, amountInWords, indianWords, lineFromTrip, dueDateFor, formatInvoiceNo } from '../src/utils/invoiceCalc.js';
 import { renderInvoicePdf, money } from '../src/utils/invoicePdf.js';
 import { invoiceSchema, paymentSchema, companySettingsSchema } from '../src/utils/validators.js';
 
@@ -17,7 +17,7 @@ test('multiple trips + charges + discount + CGST/SGST', () => {
     lines: [{ rate: 60000 }, { rate: 60000 }], charges: [{ label: 'Halting', amount: 1500 }], discount: 500,
     tax: { mode: 'cgst_sgst', rate: 5 },
   });
-  assert.deepEqual(totals, { lines: 120000, charges: 1500, discount: 500, taxable: 121000, cgst: 3025, sgst: 3025, igst: 0, taxTotal: 6050, roundOff: 0, total: 127050 });
+  assert.deepEqual(totals, { lines: 120000, charges: 1500, discount: 500, taxable: 121000, cgst: 3025, sgst: 3025, igst: 0, taxTotal: 6050, roundOff: 0, total: 127050, advance: 0, balanceDue: 127050 });
 });
 
 test('IGST, paise and round-off to the rupee', () => {
@@ -118,4 +118,34 @@ test('company settings: logo must be PNG/JPEG data URL (no SVG), PAN format', ()
   assert.equal(companySettingsSchema.safeParse({ logoDataUrl: 'data:image/png;base64,iVBORw0KGgo=' }).success, true);
   assert.equal(companySettingsSchema.safeParse({ pan: 'egaps4876n' }).data.pan, 'EGAPS4876N');
   assert.equal(companySettingsSchema.safeParse({ pan: '123' }).success, false);
+});
+
+test('bill 2864: freight + halting 3500/day x 7 + empty container, advance 46000 -> total 81500, balance 35500', () => {
+  const inv = {
+    lines: [{ vehicleNo: 'AP26 TF4877', containerNo: 'CSNU7294083', size: '40', weight: '25+', rate: 56000 }],
+    charges: [{ label: 'Halting', detail: '25.11.2026 – 01.12.2026', unit: 'day', rate: 3500, qty: 7 }, { label: 'Empty Container', detail: 'Katupalli(apollo cfs)', amount: 1000 }],
+    advance: 46000,
+  };
+  const r = computeInvoiceTotals(inv);
+  assert.equal(r.charges[0].amount, 24500);
+  assert.equal(r.totals.total, 81500);
+  assert.equal(r.totals.advance, 46000);
+  assert.equal(r.totals.balanceDue, 35500);
+  assert.equal(amountInWords(r.totals.total), 'Eighty One Thousand Five Hundred Only');
+  const { rows, extra } = invoiceRows({ ...inv, ...r });
+  assert.deepEqual(rows.map((x) => x.cells), [
+    ['AP26 TF4877', 'CSNU7294083', '40', '25+', '56000', '56000'],
+    ['Halting', '25.11.2026 – 01.12.2026', '', '3500 /day', '3500 X 7', '24500'],
+    ['Empty Container', 'Katupalli(apollo cfs)', '', '', '', '1000'],
+    ['Advance', 'Received', '', '', '', '(-) 46000'],
+  ]);
+  assert.deepEqual(extra, []);
+});
+
+test('advance counts as received: balance, status and payment limit', () => {
+  const inv = { status: 'Issued', totals: { total: 81500, advance: 46000 }, amountPaid: 0 };
+  assert.equal(balanceOf(inv), 35500);
+  assert.equal(effectiveStatus(inv), 'Partially Paid');
+  assert.equal(effectiveStatus({ ...inv, amountPaid: 35500 }), 'Paid');
+  assert.equal(computeInvoiceTotals({ lines: [{ rate: 1000 }], advance: 5000 }).totals.advance, 1000); // capped at total
 });

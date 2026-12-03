@@ -17,7 +17,11 @@ test('client invoiceCalc.ts == server invoiceCalc.js on 500 random invoices', { 
       tax: { mode: modes[Math.floor(rnd() * 3)], rate: [0, 5, 12, 18][Math.floor(rnd() * 4)], reverseCharge: rnd() < 0.1 },
       roundToRupee: rnd() < 0.7,
     };
+    if (rnd() < 0.5) inv.advance = Math.round(rnd() * 5000000) / 100;
+    if (rnd() < 0.5) inv.charges.push({ label: 'Halting', unit: 'day', rate: 3500, qty: 1 + Math.floor(rnd() * 9) });
     assert.deepEqual(client.computeInvoiceTotals(inv), server.computeInvoiceTotals(inv));
+    const full = { ...inv, ...server.computeInvoiceTotals(inv) };
+    assert.deepEqual(client.invoiceRows(full), server.invoiceRows(full));
     const t = server.computeInvoiceTotals(inv).totals.total;
     assert.equal(client.amountInWords(t), server.amountInWords(t));
   }

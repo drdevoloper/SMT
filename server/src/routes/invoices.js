@@ -33,13 +33,15 @@ function present(inv) {
 
 /** Apply validated body fields + server-side totals to a draft document. */
 function applyDraft(doc, body) {
-  const fields = ['invoiceDate', 'partyName', 'billTo', 'from', 'to', 'sName', 'refNo', 'remarks', 'paymentInstructions', 'charges', 'tax', 'roundToRupee'];
+  const fields = ['invoiceDate', 'movementDate', 'partyName', 'billTo', 'from', 'to', 'sName', 'refNo', 'remarks', 'paymentInstructions', 'charges', 'tax', 'roundToRupee'];
   for (const k of fields) if (body[k] !== undefined) doc[k] = body[k];
   doc.discount = body.discount ?? 0;
+  doc.advance = body.advance ?? 0;
   doc.paymentTermsDays = body.paymentTermsDays ?? 0;
   doc.tax = { mode: body.tax?.mode || 'none', rate: body.tax?.rate ?? 0, reverseCharge: Boolean(body.tax?.reverseCharge) };
-  const { lines, totals } = computeInvoiceTotals({ ...body, lines: body.lines || [] });
+  const { lines, charges, totals } = computeInvoiceTotals({ ...body, lines: body.lines || [] });
   doc.lines = lines.map((l) => ({ ...l, qty: l.qty ?? 1, tripId: l.tripId || null }));
+  doc.charges = charges;
   doc.totals = totals;
   doc.dueDate = dueDateFor(doc.invoiceDate, doc.paymentTermsDays);
   doc.fyStartYear = fyStartYear(doc.invoiceDate);
@@ -95,10 +97,10 @@ function snapshotOf(inv, company) {
   const o = typeof inv.toObject === 'function' ? inv.toObject() : inv;
   const { _id, createdAt, updatedAt, __v, updatedBy, ...companyClean } = company;
   return {
-    invoiceNo: o.invoiceNo, invoiceDate: o.invoiceDate, dueDate: o.dueDate, paymentTermsDays: o.paymentTermsDays,
+    invoiceNo: o.invoiceNo, invoiceDate: o.invoiceDate, movementDate: o.movementDate, dueDate: o.dueDate, paymentTermsDays: o.paymentTermsDays,
     partyName: o.partyName, billTo: o.billTo, from: o.from, to: o.to, sName: o.sName, refNo: o.refNo,
     remarks: o.remarks, paymentInstructions: o.paymentInstructions, lines: o.lines, charges: o.charges,
-    discount: o.discount, tax: o.tax, roundToRupee: o.roundToRupee, totals: o.totals,
+    discount: o.discount, advance: o.advance, tax: o.tax, roundToRupee: o.roundToRupee, totals: o.totals,
     amountInWords: amountInWords(o.totals?.total), company: companyClean, issuedAt: o.issuedAt,
   };
 }
@@ -117,7 +119,7 @@ router.get('/', async (req, res, next) => {
     }
     if (req.query.status) items = items.filter((i) => i.displayStatus === req.query.status || i.status === req.query.status);
     const summary = items.filter((i) => i.status === 'Issued').reduce((a, i) => ({
-      billed: a.billed + (i.totals?.total || 0), paid: a.paid + (i.amountPaid || 0), outstanding: a.outstanding + i.balance,
+      billed: a.billed + (i.totals?.total || 0), paid: a.paid + (i.amountPaid || 0) + (i.totals?.advance || 0), outstanding: a.outstanding + i.balance,
     }), { billed: 0, paid: 0, outstanding: 0 });
     res.json({ items, summary });
   } catch (e) { next(e); }
@@ -210,8 +212,8 @@ router.post('/:id/issue', async (req, res, next) => {
       const company = await getCompanySettings(session);
       if (!company.name) throw httpError(400, 'Fill in the company details under Settings → Invoice details before issuing.');
       // Recalculate on the server one last time (never trust stored client numbers).
-      const { lines, totals } = computeInvoiceTotals(doc.toObject());
-      doc.lines = lines; doc.totals = totals;
+      const { lines, charges, totals } = computeInvoiceTotals(doc.toObject());
+      doc.lines = lines; doc.charges = charges; doc.totals = totals;
       const { invoiceNo, invoiceSeq } = await nextInvoiceNumber(company.invoicePrefix, session);
       doc.invoiceNo = invoiceNo;
       doc.invoiceSeq = invoiceSeq;
@@ -264,7 +266,7 @@ router.post('/:id/revise', validate(reasonSchema), async (req, res, next) => {
       if (paise(doc.amountPaid) > 0) throw httpError(409, 'This invoice has payments. Void them before revising.');
       const src = doc.toObject();
       const nd = new Invoice({
-        status: 'Draft', invoiceDate: src.invoiceDate, paymentTermsDays: src.paymentTermsDays, partyName: src.partyName,
+        status: 'Draft', invoiceDate: src.invoiceDate, movementDate: src.movementDate, advance: src.advance, paymentTermsDays: src.paymentTermsDays, partyName: src.partyName,
         billTo: src.billTo, from: src.from, to: src.to, sName: src.sName, refNo: src.refNo, remarks: src.remarks,
         paymentInstructions: src.paymentInstructions, lines: src.lines.map(({ _id, ...l }) => l),
         charges: src.charges.map(({ _id, ...c }) => c), discount: src.discount, tax: src.tax, roundToRupee: src.roundToRupee,
@@ -323,7 +325,7 @@ router.post('/:id/payments', validate(paymentSchema), async (req, res, next) => 
       if (!doc) throw httpError(404, 'Invoice not found');
       if (doc.status !== 'Issued') throw httpError(409, 'Payments can only be recorded on issued invoices.');
       const amountP = paise(req.body.amount);
-      const balanceP = paise(doc.totals.total) - paise(doc.amountPaid);
+      const balanceP = paise(doc.totals.total) - paise(doc.totals.advance) - paise(doc.amountPaid);
       if (amountP > balanceP) throw httpError(400, `Amount is more than the outstanding balance (₹${(balanceP / 100).toFixed(2)}).`);
       const [p] = await InvoicePayment.create([{ ...req.body, amount: amountP / 100, invoiceId: doc._id, createdBy: req.user.id }], { session });
       // Compare-and-set so two simultaneous payments cannot both pass the balance check.
@@ -375,8 +377,8 @@ router.get('/:id/pdf', async (req, res, next) => {
       docData = { ...inv.issuedSnapshot, watermark: inv.status === 'Cancelled' ? 'CANCELLED' : '' };
     } else {
       const company = await getCompanySettings();
-      const { lines, totals } = computeInvoiceTotals(inv);
-      docData = { ...inv, lines, totals, company, invoiceNo: '', watermark: 'DRAFT' };
+      const { lines, charges, totals } = computeInvoiceTotals(inv);
+      docData = { ...inv, lines, charges, totals, company, invoiceNo: '', watermark: 'DRAFT' };
     }
     const buf = await renderInvoicePdf(docData);
     const name = `Invoice ${inv.invoiceNo || 'DRAFT'}${inv.billTo?.name ? ' - ' + inv.billTo.name : ''}.pdf`.replace(/[\\/:*?"<>|]/g, ' ');

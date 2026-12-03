@@ -13,30 +13,32 @@ import { PAYMENT_METHODS, requestId, type AuditEntry, type Company, type Invoice
 import type { Trip } from '../lib/types';
 
 // Form state keeps every amount as typed text (see lib/numeric.ts).
-interface LineF { _id?: string; tripId?: string | null; tripDate?: string | null; description: string; vehicleNo: string; containerNo: string; size: string; weight: string; from: string; to: string; rate: string; qty: string }
-interface ChargeF { label: string; amount: string }
+interface LineF { _id?: string; _adv?: number; tripId?: string | null; tripDate?: string | null; description: string; vehicleNo: string; containerNo: string; size: string; weight: string; from: string; to: string; rate: string; qty: string }
+interface ChargeF { label: string; detail: string; unit: string; rate: string; qty: string; amount: string }
+const blankCharge = (): ChargeF => ({ label: '', detail: '', unit: '', rate: '', qty: '', amount: '' });
 interface FormF {
-  invoiceDate: string; paymentTermsDays: string; partyName: string;
+  invoiceDate: string; movementDate: string; paymentTermsDays: string; partyName: string;
   billTo: { name: string; address: string; gstin: string; stateName: string; phone: string };
   from: string; to: string; sName: string; refNo: string; remarks: string; paymentInstructions: string;
-  lines: LineF[]; charges: ChargeF[]; discount: string;
+  lines: LineF[]; charges: ChargeF[]; discount: string; advance: string;
   tax: { mode: 'none' | 'cgst_sgst' | 'igst'; rate: string; reverseCharge: boolean };
   roundToRupee: boolean;
 }
 
 const emptyForm = (c?: Partial<Company>): FormF => ({
-  invoiceDate: today(), paymentTermsDays: toInput(c?.defaultPaymentTermsDays || ''), partyName: '',
+  invoiceDate: today(), movementDate: '', paymentTermsDays: toInput(c?.defaultPaymentTermsDays || ''), partyName: '',
   billTo: { name: '', address: '', gstin: '', stateName: '', phone: '' },
   from: '', to: '', sName: '', refNo: '', remarks: c?.defaultRemarks || '', paymentInstructions: c?.defaultPaymentInstructions || '',
-  lines: [], charges: [], discount: '', tax: { mode: 'none', rate: '', reverseCharge: false }, roundToRupee: true,
+  lines: [], charges: [], discount: '', advance: '', tax: { mode: 'none', rate: '', reverseCharge: false }, roundToRupee: true,
 });
 
 const fromInvoice = (i: Invoice): FormF => ({
-  invoiceDate: inputDate(i.invoiceDate), paymentTermsDays: toInput(i.paymentTermsDays || ''), partyName: i.partyName || '',
+  invoiceDate: inputDate(i.invoiceDate), movementDate: inputDate(i.movementDate || undefined), paymentTermsDays: toInput(i.paymentTermsDays || ''), partyName: i.partyName || '',
   billTo: { name: i.billTo?.name || '', address: i.billTo?.address || '', gstin: i.billTo?.gstin || '', stateName: i.billTo?.stateName || '', phone: i.billTo?.phone || '' },
   from: i.from || '', to: i.to || '', sName: i.sName || '', refNo: i.refNo || '', remarks: i.remarks || '', paymentInstructions: i.paymentInstructions || '',
   lines: i.lines.map((l) => ({ ...l, tripId: l.tripId || null, tripDate: l.tripDate || null, rate: toInput(l.rate), qty: toInput(l.qty ?? 1) })),
-  charges: i.charges.map((c) => ({ label: c.label, amount: toInput(c.amount) })),
+  charges: i.charges.map((c) => ({ label: c.label || '', detail: c.detail || '', unit: c.unit || '', rate: toInput(c.rate), qty: toInput(c.qty), amount: toInput(c.amount) })),
+  advance: toInput(i.advance || ''),
   discount: toInput(i.discount || ''), tax: { mode: i.tax?.mode || 'none', rate: toInput(i.tax?.rate || ''), reverseCharge: Boolean(i.tax?.reverseCharge) },
   roundToRupee: i.roundToRupee !== false,
 });
@@ -52,8 +54,13 @@ function toBody(f: FormF) {
   const body = {
     ...f,
     paymentTermsDays: num('Payment terms', f.paymentTermsDays, 0),
-    lines: f.lines.map((l, i) => ({ ...l, rate: num(`Rate (line ${i + 1})`, l.rate, 0), qty: num(`Qty (line ${i + 1})`, l.qty, 1) || 1 })),
-    charges: f.charges.filter((c) => c.label || c.amount).map((c, i) => ({ label: c.label, amount: num(`Charge ${i + 1}`, c.amount, 0) })),
+    charges: f.charges.filter((c) => c.label || c.amount || c.rate).map((c, i) => ({
+      label: c.label, detail: c.detail, unit: c.unit,
+      rate: num(`Charge ${i + 1} rate`, c.rate, null), qty: num(`Charge ${i + 1} qty`, c.qty, null), amount: num(`Charge ${i + 1}`, c.amount, 0),
+    })),
+    advance: num('Advance', f.advance, 0),
+    movementDate: f.movementDate || null,
+    lines: f.lines.map(({ _adv, ...l }, i) => ({ ...l, rate: num(`Rate (line ${i + 1})`, l.rate, 0), qty: num(`Qty (line ${i + 1})`, l.qty, 1) || 1 })),
     discount: num('Discount', f.discount, 0),
     tax: { ...f.tax, rate: num('Tax rate', f.tax.rate, 0) },
   };
@@ -76,6 +83,8 @@ export default function InvoiceEditor() {
   const [msg, setMsg] = useState('');
   const createKey = useRef(requestId());
   const [showPreview, setShowPreview] = useState(false); // mobile toggle
+  // Advance follows the trips' party advance until the user types an amount.
+  const [advanceManual, setAdvanceManual] = useState(false);
 
   const { data: companyRes } = useQuery({ queryKey: ['company'], queryFn: async () => (await api.get('/api/settings/company')).data as { settings: Company; nextInvoiceNo: number } });
   const company = companyRes?.settings;
@@ -85,7 +94,7 @@ export default function InvoiceEditor() {
     try {
       const r = await api.get(`/api/invoices/${id}`);
       setInv(r.data.invoice); setPayments(r.data.payments); setHistory(r.data.history);
-      setForm(fromInvoice(r.data.invoice)); setDirty(false);
+      setForm(fromInvoice(r.data.invoice)); setDirty(false); setAdvanceManual(true);
     } catch (e) { setErr(getError(e)); } finally { setLoaded(true); }
   };
   useEffect(() => { setLoaded(isNew); setInv(null); if (id) load(); /* eslint-disable-next-line */ }, [id]);
@@ -101,8 +110,8 @@ export default function InvoiceEditor() {
 
   const live = useMemo(() => {
     const { body } = toBody(form);
-    const { lines, totals } = computeInvoiceTotals(body);
-    return { lines, totals, dueDate: dueDateFor(form.invoiceDate, body.paymentTermsDays) };
+    const { lines, charges, totals } = computeInvoiceTotals(body);
+    return { lines, charges, totals, dueDate: dueDateFor(form.invoiceDate, body.paymentTermsDays) };
   }, [form]);
 
   const preview: PreviewData | null = useMemo(() => {
@@ -112,7 +121,7 @@ export default function InvoiceEditor() {
     }
     return {
       ...form, invoiceNo: '', dueDate: live.dueDate ? live.dueDate.toISOString() : null,
-      lines: live.lines, charges: form.charges, tax: { ...form.tax, rate: Number(parseAmount(form.tax.rate)) || 0 },
+      movementDate: form.movementDate || null, lines: live.lines, charges: live.charges, tax: { ...form.tax, rate: Number(parseAmount(form.tax.rate)) || 0 },
       totals: live.totals, company: company || {}, watermark: 'DRAFT',
     };
   }, [inv, form, live, company]);
@@ -135,15 +144,23 @@ export default function InvoiceEditor() {
     const l = lineFromTrip(t);
     const line: LineF = { ...l, tripId: t._id, tripDate: t.date, rate: toInput(l.rate), qty: '1' };
     const charges = [...f.charges];
-    if (Number(t.halting) > 0) charges.push({ label: `Halting charges (${t.vehicleNo})`, amount: toInput(t.halting) });
+    if (Number(t.halting) > 0) charges.push({ ...blankCharge(), label: 'Halting', unit: 'day', amount: toInput(t.halting) });
+    const adv = Number(t.advanceReceived) || 0;
+    line._adv = adv;
     return {
       ...f, lines: [...f.lines, line], charges,
+      advance: advanceManual ? f.advance : toInput([...f.lines, line].reduce((a, x) => a + (x._adv || 0), 0) || ''),
+      movementDate: f.movementDate || inputDate(t.date),
       partyName: f.partyName || t.partyName,
       billTo: { ...f.billTo, name: f.billTo.name || t.partyName },
       from: f.from || t.from, to: f.to || t.to,
     };
   });
-  const removeLine = (i: number) => upd((f) => ({ ...f, lines: f.lines.filter((_, j) => j !== i) }));
+  const removeLine = (i: number) => upd((f) => {
+    const lines = f.lines.filter((_, j) => j !== i);
+    return { ...f, lines, advance: advanceManual ? f.advance : toInput(lines.reduce((a, x) => a + (x._adv || 0), 0) || '') };
+  });
+  const setCharge = (i: number, k: keyof ChargeF, v: string) => set('charges', form.charges.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
   const setLine = (i: number, k: keyof LineF, v: string) => upd((f) => ({ ...f, lines: f.lines.map((l, j) => (j === i ? { ...l, [k]: v } : l)) }));
   const addBlankLine = () => upd((f) => ({ ...f, lines: [...f.lines, { tripId: null, tripDate: null, description: '', vehicleNo: '', containerNo: '', size: '', weight: '', from: '', to: '', rate: '', qty: '1' }] }));
 
@@ -303,6 +320,7 @@ export default function InvoiceEditor() {
                   <Field label="State" hint="optional"><input className="input" value={form.billTo.stateName} onChange={(e) => set('billTo', { ...form.billTo, stateName: e.target.value })} /></Field>
                   <Field label="Phone" hint="optional"><input className="input" value={form.billTo.phone} onChange={(e) => set('billTo', { ...form.billTo, phone: e.target.value })} /></Field>
                   <Field label="Invoice date"><input type="date" className="input" value={form.invoiceDate} onChange={(e) => set('invoiceDate', e.target.value)} /></Field>
+                  <Field label="Movement date" hint="optional"><input type="date" className="input" value={form.movementDate} onChange={(e) => set('movementDate', e.target.value)} /></Field>
                   <Field label="Payment terms (days)" hint={live.dueDate ? `due ${shortDate(live.dueDate.toISOString())}` : 'no due date'}>
                     <NumberInput value={form.paymentTermsDays} onChange={(v) => set('paymentTermsDays', v)} />
                   </Field>
@@ -345,15 +363,30 @@ export default function InvoiceEditor() {
                 <h3 className="mb-3 text-sm font-semibold text-gold-400">4 · Charges, discount & tax</h3>
                 <div className="space-y-2">
                   {form.charges.map((c, i) => (
-                    <div key={i} className="flex gap-2">
-                      <input className="input" placeholder="Charge label" value={c.label} onChange={(e) => set('charges', form.charges.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
-                      <div className="w-36 shrink-0"><NumberInput ariaLabel="Charge amount" allowNegative value={c.amount} onChange={(v) => set('charges', form.charges.map((x, j) => (j === i ? { ...x, amount: v } : x)))} /></div>
-                      <button className="px-2 text-red-300" aria-label="Remove charge" onClick={() => set('charges', form.charges.filter((_, j) => j !== i))}>✕</button>
+                    <div key={i} className="rounded-xl border p-2" style={{ borderColor: 'var(--glass-brd)' }}>
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-6">
+                        <input className="input sm:col-span-2" placeholder="Label (e.g. Halting)" value={c.label} onChange={(e) => setCharge(i, 'label', e.target.value)} />
+                        <input className="input sm:col-span-4" placeholder="Detail (e.g. 25.11.2026 – 01.12.2026 / place)" value={c.detail} onChange={(e) => setCharge(i, 'detail', e.target.value)} />
+                        <NumberInput ariaLabel="Charge rate" placeholder="Rate" value={c.rate} onChange={(v) => setCharge(i, 'rate', v)} />
+                        <NumberInput ariaLabel="Charge qty" placeholder="Qty / days" value={c.qty} onChange={(v) => setCharge(i, 'qty', v)} />
+                        <input className="input" placeholder="Unit (day)" value={c.unit} onChange={(e) => setCharge(i, 'unit', e.target.value)} />
+                        {parseAmount(c.rate)
+                          ? <div className="input col-span-2 flex items-center justify-end font-semibold" style={{ background: 'transparent' }}>{inr2(Math.round((parseAmount(c.rate) || 0) * ((parseAmount(c.qty) as number) > 0 ? (parseAmount(c.qty) as number) : 1) * 100) / 100)}</div>
+                          : <div className="col-span-2"><NumberInput ariaLabel="Charge amount" placeholder="Amount" allowNegative value={c.amount} onChange={(v) => setCharge(i, 'amount', v)} /></div>}
+                        <button className="text-xs text-red-300 hover:underline" aria-label="Remove charge" onClick={() => set('charges', form.charges.filter((_, j) => j !== i))}>Remove</button>
+                      </div>
                     </div>
                   ))}
-                  <button className="text-xs text-gold-400 hover:underline" onClick={() => set('charges', [...form.charges, { label: '', amount: '' }])}>+ additional charge</button>
+                  <p className="text-[11px]" style={{ color: 'var(--muted)' }}>With a rate the amount is rate × qty (e.g. 3500 /day × 7 = 24500); without a rate, type the amount.</p>
+                  <button className="text-xs text-gold-400 hover:underline" onClick={() => set('charges', [...form.charges, blankCharge()])}>+ additional charge</button>
                 </div>
                 <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <Field label="Advance received" hint={advanceManual ? 'manual' : 'from trips'}>
+                    <div className="flex gap-1">
+                      <NumberInput value={form.advance} onChange={(v) => { setAdvanceManual(true); set('advance', v); }} />
+                      {advanceManual && advanceOnTrips > 0 && <button className="btn-ghost px-2 text-[10px]" title="Use the party advance recorded on the trips" onClick={() => { setAdvanceManual(false); set('advance', toInput(advanceOnTrips)); }}>Trips</button>}
+                    </div>
+                  </Field>
                   <Field label="Discount"><NumberInput value={form.discount} onChange={(v) => set('discount', v)} /></Field>
                   <Field label="GST">
                     <select className="input" value={form.tax.mode} onChange={(e) => set('tax', { ...form.tax, mode: e.target.value as FormF['tax']['mode'] })}>
@@ -391,8 +424,8 @@ export default function InvoiceEditor() {
                   {t.taxTotal !== 0 && <Row k="GST" v={inr2(t.taxTotal)} />}
                   {t.roundOff !== 0 && <Row k="Round off" v={inr2(t.roundOff)} />}
                   <div className="flex justify-between border-t pt-1 font-bold" style={{ borderColor: 'var(--glass-brd)' }}><span>Invoice total</span><span className="text-gold-400">{inr2(t.total)}</span></div>
+                  {Number(t.advance) > 0 && <><Row k="Less: advance received" v={`− ${inr2(t.advance)}`} /><div className="flex justify-between font-bold"><span>Balance amount</span><span>{inr2(t.balanceDue)}</span></div></>}
                   {inv?.status === 'Issued' && <><Row k="Received" v={inr2(inv.amountPaid)} /><Row k="Outstanding" v={inr2(inv.balance)} /></>}
-                  {editable && advanceOnTrips > 0 && <p className="pt-1 text-xs" style={{ color: 'var(--muted)' }}>Advance already received on these trips: {inr2(advanceOnTrips)} — after issuing, record it as a payment (method "Trip Advance") if it applies to this bill.</p>}
                 </dl>
               );
             })()}

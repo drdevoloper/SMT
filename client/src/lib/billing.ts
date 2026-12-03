@@ -6,10 +6,10 @@ export interface InvoiceLine {
   vehicleNo: string; containerNo: string; size: string; weight: string; from: string; to: string;
   rate: number | string; qty?: number | string | null; amount?: number;
 }
-export interface Charge { _id?: string; label: string; amount: number | string }
+export interface Charge { _id?: string; label: string; detail?: string; unit?: string; rate?: number | string | null; qty?: number | string | null; amount: number | string }
 export interface Totals {
   lines: number; charges: number; discount: number; taxable: number; cgst: number; sgst: number; igst: number;
-  taxTotal: number; roundOff: number; total: number;
+  taxTotal: number; roundOff: number; total: number; advance: number; balanceDue: number;
 }
 export interface BillTo { name: string; address: string; gstin: string; stateName: string; phone: string }
 export interface Company {
@@ -25,10 +25,10 @@ export interface Invoice {
   invoiceNo?: string;
   status: InvoiceStatus;
   displayStatus: DisplayStatus;
-  invoiceDate: string; dueDate?: string | null; paymentTermsDays: number;
+  invoiceDate: string; movementDate?: string | null; dueDate?: string | null; paymentTermsDays: number;
   partyName: string; billTo: BillTo;
   from: string; to: string; sName: string; refNo: string; remarks: string; paymentInstructions: string;
-  lines: InvoiceLine[]; charges: Charge[]; discount: number;
+  lines: InvoiceLine[]; charges: Charge[]; discount: number; advance: number;
   tax: { mode: 'none' | 'cgst_sgst' | 'igst'; rate: number; reverseCharge: boolean };
   roundToRupee: boolean;
   totals: Totals;

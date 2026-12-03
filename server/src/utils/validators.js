@@ -131,7 +131,14 @@ export const invoiceSchema = z.object({
   from: str(120), to: str(120), sName: str(120), refNo: str(120),
   remarks: str(1000), paymentInstructions: str(1000),
   lines: z.array(invoiceLine).max(100).default([]),
-  charges: z.array(z.object({ label: str(80), amount: money(-LIMIT) }).strip()).max(20).default([]),
+  charges: z.array(z.object({
+    label: str(80), detail: str(80), unit: str(20),
+    rate: z.preprocess(toNum, z.number().finite().min(0).max(LIMIT).nullable().optional()),
+    qty: z.preprocess(toNum, z.number().finite().min(0).max(100000).nullable().optional()),
+    amount: z.preprocess(toNum, z.number().finite().min(-LIMIT).max(LIMIT).nullable().optional()),
+  }).strip()).max(20).default([]),
+  advance: z.preprocess(toNum, z.number().finite().min(0).max(LIMIT).nullable().optional()),
+  movementDate: z.preprocess((v) => (v === '' ? null : v), z.coerce.date().nullable().optional()),
   discount: z.preprocess(toNum, z.number().finite().min(0).max(LIMIT).nullable().optional()),
   tax: z.object({
     mode: z.enum(['none', 'cgst_sgst', 'igst']).default('none'),

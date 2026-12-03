@@ -26,7 +26,15 @@ const lineSchema = new mongoose.Schema(
   { _id: true }
 );
 
-const chargeSchema = new mongoose.Schema({ label: { type: String, trim: true, default: '' }, amount: { type: Number, default: 0 } }, { _id: true });
+// Extra rows printed inside the item table, e.g. Halting | 25.11.2026 – 01.12.2026 | 3500 /day | 3500 X 7 | 24500
+const chargeSchema = new mongoose.Schema({
+  label: { type: String, trim: true, default: '' },   // Vehicle No column  (e.g. "Halting")
+  detail: { type: String, trim: true, default: '' },  // Container No column (e.g. date range / place)
+  unit: { type: String, trim: true, default: '' },    // e.g. "day" -> Weight column shows "3500 /day"
+  rate: { type: Number, default: null },              // when set: amount = rate × qty
+  qty: { type: Number, default: null },
+  amount: { type: Number, default: 0 },
+}, { _id: true });
 
 const totalsSchema = new mongoose.Schema(
   {
@@ -40,6 +48,8 @@ const totalsSchema = new mongoose.Schema(
     taxTotal: { type: Number, default: 0 },
     roundOff: { type: Number, default: 0 },
     total: { type: Number, default: 0 },
+    advance: { type: Number, default: 0 },      // already received, printed as "Advance (-)"
+    balanceDue: { type: Number, default: 0 },   // total − advance (printed BALANCE AMOUNT)
   },
   { _id: false }
 );
@@ -50,6 +60,7 @@ const invoiceSchema = new mongoose.Schema(
     invoiceSeq: { type: Number, default: undefined },
     status: { type: String, enum: ['Draft', 'Issued', 'Cancelled'], default: 'Draft', index: true },
     invoiceDate: { type: Date, required: true, index: true },
+    movementDate: { type: Date, default: null },     // MOVEMENT DATE on the bill
     paymentTermsDays: { type: Number, default: 0 },
     dueDate: { type: Date, default: null },
     fyStartYear: { type: Number, index: true },
@@ -72,6 +83,7 @@ const invoiceSchema = new mongoose.Schema(
     lines: { type: [lineSchema], default: [] },
     charges: { type: [chargeSchema], default: [] },
     discount: { type: Number, default: 0 },
+    advance: { type: Number, default: 0 },          // advance received (auto from trips, editable)
     tax: {
       mode: { type: String, enum: ['none', 'cgst_sgst', 'igst'], default: 'none' },
       rate: { type: Number, default: 0 },          // total GST % (e.g. 5 or 12)

@@ -19,7 +19,9 @@ const toRupees = (p) => p / 100;
  *                   (under reverse charge the tax is shown as payable by the recipient and NOT added)
  *   roundOff      = to the nearest rupee when roundToRupee is on
  *   total         = taxable + GST (+ roundOff)
- * Trip advances are NOT deducted on the invoice — they are recorded as payments.
+ *   charge amount = rate × qty when a rate is given (e.g. halting 3500/day × 7), otherwise the amount typed
+ *   advance       = amount already received (defaults to the trips' party advance), capped at the total
+ *   balanceDue    = total − advance           (later payments reduce it further — see balanceOf)
  */
 export function computeInvoiceTotals(inv = {}) {
   const lines = (inv.lines || []).map((l) => {
@@ -28,7 +30,13 @@ export function computeInvoiceTotals(inv = {}) {
     return { ...l, qty, amount: toRupees(amountP), _p: amountP };
   });
   const linesP = lines.reduce((a, l) => a + l._p, 0);
-  const chargesP = (inv.charges || []).reduce((a, c) => a + toPaise(c.amount), 0);
+  const charges = (inv.charges || []).map((c) => {
+    const hasRate = Number.isFinite(Number(c.rate)) && Number(c.rate) > 0 && c.rate !== '' && c.rate !== null;
+    const qty = Number.isFinite(Number(c.qty)) && Number(c.qty) > 0 ? Number(c.qty) : 1;
+    const amountP = hasRate ? Math.round(toPaise(c.rate) * qty) : toPaise(c.amount);
+    return { ...c, qty: hasRate ? qty : (c.qty ?? null), amount: toRupees(amountP), _p: amountP };
+  });
+  const chargesP = charges.reduce((a, c) => a + c._p, 0);
   const grossP = linesP + chargesP;
   const discountP = Math.min(Math.max(0, toPaise(inv.discount)), Math.max(0, grossP));
   const taxableP = grossP - discountP;
@@ -44,18 +52,22 @@ export function computeInvoiceTotals(inv = {}) {
   const beforeRoundP = taxableP + chargedTaxP;
   const roundTo = inv.roundToRupee === false ? beforeRoundP : Math.round(beforeRoundP / 100) * 100;
   const roundOffP = roundTo - beforeRoundP;
+  const advanceP = Math.min(Math.max(0, toPaise(inv.advance)), Math.max(0, roundTo));
 
   return {
     lines: lines.map(({ _p, ...l }) => l),
+    charges: charges.map(({ _p, ...c }) => c),
     totals: {
       lines: toRupees(linesP), charges: toRupees(chargesP), discount: toRupees(discountP), taxable: toRupees(taxableP),
       cgst: toRupees(cgstP), sgst: toRupees(sgstP), igst: toRupees(igstP), taxTotal: toRupees(taxP),
       roundOff: toRupees(roundOffP), total: toRupees(roundTo),
+      advance: toRupees(advanceP), balanceDue: toRupees(roundTo - advanceP),
     },
   };
 }
 
-export const balanceOf = (inv) => toRupees(Math.max(0, toPaise(inv?.totals?.total) - toPaise(inv?.amountPaid)));
+/** Still to be received: total − advance (already received) − recorded payments. */
+export const balanceOf = (inv) => toRupees(Math.max(0, toPaise(inv?.totals?.total) - toPaise(inv?.totals?.advance) - toPaise(inv?.amountPaid)));
 
 /** Start of "today" in India time, as a comparable YYYYMMDD number. */
 const dayKey = (d) => { const p = istParts(d); return p.y * 10000 + (p.m + 1) * 100 + p.d; };
@@ -72,7 +84,8 @@ const dayKey = (d) => { const p = istParts(d); return p.y * 10000 + (p.m + 1) * 
  */
 export function effectiveStatus(inv, now = new Date()) {
   if (!inv || inv.status !== 'Issued') return inv?.status || 'Draft';
-  const total = toPaise(inv.totals?.total), paid = toPaise(inv.amountPaid);
+  // The advance received before billing counts as paid.
+  const total = toPaise(inv.totals?.total), paid = toPaise(inv.amountPaid) + toPaise(inv.totals?.advance);
   if (total > 0 && paid >= total) return 'Paid';
   if (total <= 0) return 'Paid';
   if (inv.dueDate && dayKey(inv.dueDate) < dayKey(now)) return 'Overdue';
@@ -142,4 +155,50 @@ export function amountInWords(amount) {
   const neg = Number(amount) < 0 ? 'Minus ' : '';
   if (!paise) return `${neg}${indianWords(rupees)} Only`;
   return `${neg}${rupees ? indianWords(rupees) + ' and ' : ''}${twoDigits(paise)} Paise Only`;
+}
+
+/* ------------------------------------------------------- printed table ---- */
+/** 50000 -> "50000", 1234.5 -> "1234.50" (bill style inside the table). */
+export const plain = (v) => {
+  const x = Math.round((Number(v) || 0) * 100) / 100;
+  return Number.isInteger(x) ? String(x) : x.toFixed(2);
+};
+/** 81500 -> "81,500" (bill style in the TOTAL / BALANCE box). */
+export const grouped = (v) => new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(Number(v) || 0);
+
+/**
+ * Rows of the item table exactly as printed (PDF and live preview share this):
+ *   trip lines   Vehicle | Container | Size | Weight | Rate | Amount
+ *   charges      Halting | 25.11.2026 – 01.12.2026 | | 3500 /day | 3500 X 7 | 24500
+ *   advance      Advance | Received | | | | (-) 46000
+ * plus summary rows under the table (only when discount / GST / round-off exist).
+ */
+export function invoiceRows(d) {
+  const rows = [];
+  const many = (d.lines || []).length > 1;
+  for (const l of d.lines || []) {
+    const sub = [l.description, (many || l.description) && (l.from || l.to) ? `${l.from || ''} → ${l.to || ''}` : ''].filter(Boolean).join('  ·  ');
+    rows.push({ cells: [l.vehicleNo || '', l.containerNo || '', String(l.size ?? ''), l.weight || '', `${plain(l.rate)}${Number(l.qty ?? 1) !== 1 ? ` X ${l.qty}` : ''}`, plain(l.amount)], sub });
+  }
+  for (const c of d.charges || []) {
+    if (!c.label && !Number(c.amount)) continue;
+    const hasRate = Number(c.rate) > 0;
+    const q = Number(c.qty);
+    rows.push({ cells: [c.label || '', c.detail || '', '', hasRate && c.unit ? `${plain(c.rate)} /${c.unit}` : '',
+      hasRate ? (q && q !== 1 ? `${plain(c.rate)} X ${q}` : plain(c.rate)) : '', plain(c.amount)] });
+  }
+  const t = d.totals || {};
+  if (Number(t.advance) > 0) rows.push({ cells: ['Advance', 'Received', '', '', '', `(-) ${plain(t.advance)}`] });
+
+  const extra = [];
+  const rate = Number(d.tax?.rate) || 0;
+  if (Number(t.discount) || Number(t.taxTotal) || Number(t.roundOff)) extra.push(['Sub Total', Number(t.lines) + Number(t.charges)]);
+  if (Number(t.discount)) extra.push(['Less: Discount', -t.discount]);
+  if (Number(t.taxTotal) && Number(t.discount)) extra.push(['Taxable Value', t.taxable]);
+  if (Number(t.cgst)) extra.push([`CGST @ ${rate / 2}%`, t.cgst]);
+  if (Number(t.sgst)) extra.push([`SGST @ ${rate / 2}%`, t.sgst]);
+  if (Number(t.igst)) extra.push([`IGST @ ${rate}%`, t.igst]);
+  if (d.tax?.reverseCharge && Number(t.taxTotal)) extra.push(['Tax payable by recipient (reverse charge) — not included', null]);
+  if (Number(t.roundOff)) extra.push(['Round off', t.roundOff]);
+  return { rows, extra };
 }

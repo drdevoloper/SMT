@@ -1,10 +1,11 @@
 import type { BillTo, Charge, Company, InvoiceLine, Totals } from '../lib/billing';
-import { amountInWords } from '../lib/invoiceCalc';
+import { amountInWords, invoiceRows, grouped, plain } from '../lib/invoiceCalc';
 import { dotDate } from '../lib/format';
 
 export interface PreviewData {
   invoiceNo?: string;
   invoiceDate: string;
+  movementDate?: string | null;
   dueDate?: string | null;
   billTo: BillTo;
   from: string; to: string; sName: string; refNo: string;
@@ -16,10 +17,6 @@ export interface PreviewData {
   watermark?: string;
 }
 
-const money = (v: unknown) => {
-  const x = Math.round((Number(v) || 0) * 100) / 100;
-  return Number.isInteger(x) ? String(x) : x.toFixed(2);
-};
 
 /**
  * Paper-style live preview — same structure as the server PDF (utils/invoicePdf.js)
@@ -29,17 +26,8 @@ export default function InvoicePreview({ d }: { d: PreviewData }) {
   const c = d.company || {};
   const t = d.totals;
   const rate = Number(d.tax?.rate) || 0;
-  const hasExtras = d.charges.some((x) => Number(x.amount)) || t.discount || t.taxTotal || t.roundOff;
-  const extra: [string, number | null][] = [];
-  if (hasExtras) extra.push(['Sub Total', t.lines]);
-  d.charges.forEach((ch) => Number(ch.amount) && extra.push([ch.label || 'Additional charge', Number(ch.amount)]));
-  if (t.discount) extra.push(['Less: Discount', -t.discount]);
-  if (hasExtras && (t.taxTotal || t.discount || d.charges.length)) extra.push(['Taxable Value', t.taxable]);
-  if (t.cgst) extra.push([`CGST @ ${rate / 2}%`, t.cgst]);
-  if (t.sgst) extra.push([`SGST @ ${rate / 2}%`, t.sgst]);
-  if (t.igst) extra.push([`IGST @ ${rate}%`, t.igst]);
-  if (d.tax?.reverseCharge && t.taxTotal) extra.push(['Tax payable by recipient (reverse charge) — not included', null]);
-  if (t.roundOff) extra.push(['Round off', t.roundOff]);
+  // Same rows as the server PDF (lib/invoiceCalc.ts#invoiceRows).
+  const { rows, extra } = invoiceRows(d);
   const b = c.bank || {};
   const box = 'border border-black';
 
@@ -76,6 +64,7 @@ export default function InvoicePreview({ d }: { d: PreviewData }) {
           <div>INVOICE NO: {d.invoiceNo || 'DRAFT'}</div>
           <div className="mt-3">DATE: {dotDate(d.invoiceDate)}</div>
           {d.dueDate && <div className="text-[10px] font-normal">Due date: {dotDate(d.dueDate)}</div>}
+          {d.movementDate && <div className="mt-5">MOVEMENT DATE: {dotDate(d.movementDate)}</div>}
         </div>
       </div>
       <div className={`${box} grid grid-cols-[56%_44%] border-t-0`}>
@@ -95,25 +84,21 @@ export default function InvoicePreview({ d }: { d: PreviewData }) {
           </tr>
         </thead>
         <tbody>
-          {d.lines.map((l, i) => (
-            <tr key={l._id || i} className="align-top">
-              <td className={`${box} border-y-0 px-1 py-1.5`}>{l.vehicleNo}
-                {(l.description || (d.lines.length > 1 && (l.tripDate || l.from || l.to))) && (
-                  <div className="text-left text-[9px] text-black/60">{[l.description, l.tripDate && dotDate(l.tripDate), (l.from || l.to) && `${l.from} → ${l.to}`].filter(Boolean).join(' · ')}</div>
-                )}
-              </td>
-              <td className={`${box} border-y-0 px-1 py-1.5`}>{l.containerNo}</td>
-              <td className={`${box} border-y-0 px-1 py-1.5`}>{l.size}</td>
-              <td className={`${box} border-y-0 px-1 py-1.5`}>{l.weight}</td>
-              <td className={`${box} border-y-0 px-1 py-1.5`}>{money(l.rate)}{Number(l.qty ?? 1) !== 1 ? ` × ${l.qty}` : ''}</td>
-              <td className={`${box} border-y-0 px-1 py-1.5`}>{money(l.amount)}</td>
+          {rows.map((r, i) => (
+            <tr key={i} className="align-top">
+              {r.cells.map((v, j) => (
+                <td key={j} className={`${box} border-y-0 px-1 py-1.5`}>
+                  {v}
+                  {j === 0 && r.sub && <div className="text-left text-[9px] text-black/60">{r.sub}</div>}
+                </td>
+              ))}
             </tr>
           ))}
           <tr className="h-10">{Array.from({ length: 6 }).map((_, i) => <td key={i} className={`${box} border-t-0`} />)}</tr>
           {extra.map(([label, v], i) => (
             <tr key={i}>
               <td colSpan={5} className={`${box} px-2 py-1 text-right`}>{label}</td>
-              <td className={`${box} px-1 py-1`}>{v === null ? '' : money(v)}</td>
+              <td className={`${box} px-1 py-1`}>{v === null ? '' : plain(v)}</td>
             </tr>
           ))}
         </tbody>
@@ -122,8 +107,11 @@ export default function InvoicePreview({ d }: { d: PreviewData }) {
       <div className={`${box} mt-3 px-2 py-1.5`}><b>Remarks:</b> {d.remarks}</div>
 
       <div className={`${box} mt-3 grid grid-cols-[60%_40%] font-bold`}>
-        <div className="border-r border-black px-2 py-2.5">RUPEES: {amountInWords(t.total)}</div>
-        <div className="px-2 py-2.5">TOTAL AMOUNT: ₹ {money(t.total)}</div>
+        <div className="flex items-center border-r border-black px-2 py-2.5">RUPEES: {amountInWords(t.total)}</div>
+        <div className="space-y-2 px-2 py-2.5">
+          <div>TOTAL AMOUNT: ₹ {grouped(t.total)}</div>
+          {Number(t.advance) > 0 && <div>BALANCE AMOUNT: ₹ {grouped(t.balanceDue)}</div>}
+        </div>
       </div>
 
       <div className={`${box} mt-3 grid min-h-[120px] grid-cols-[60%_40%]`}>
