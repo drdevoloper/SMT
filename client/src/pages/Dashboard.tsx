@@ -13,7 +13,8 @@ import type { Trip } from '../lib/types';
 
 interface DashData {
   fy: { startYear: number; label: string };
-  cards: { income: number; tripExpenses: number; serviceExpenses: number; netProfit: number; brokerage: number; outstanding: number; trips: number };
+  cards: { income: number; tripExpenses: number; serviceExpenses: number; netProfit: number; homeExpenses: number; netAfterHome: number; brokerage: number; outstanding: number; trips: number };
+  expenseByCategory?: Record<string, number>;
   series: { month: string; income: number; expense: number; netProfit: number }[];
   vehicleUtil: { vehicleNo: string; trips: number; income: number }[];
   driverRanking: { name: string; trips: number; earning: number }[];
@@ -43,8 +44,10 @@ export default function Dashboard() {
   const cards = [
     { t: 'Income', s: `Party Freight · ${c.trips} trips`, v: inr(c.income), gold: true },
     { t: 'Trip Expenses', s: 'Total: EXP + diesel + toll + bata + v.exp + other', v: inr(c.tripExpenses) },
-    { t: 'Service Expenses', s: 'Service register + trip repairs', v: inr(c.serviceExpenses) },
-    { t: 'Net Profit', s: 'Income − Trip − Service', v: inr(c.netProfit), gold: true },
+    { t: 'Other Expenses', s: 'Vehicle service, office, salary, other + trip repairs', v: inr(c.serviceExpenses) },
+    { t: 'Net Profit', s: 'Income − Trip − Other expenses', v: inr(c.netProfit), gold: true },
+    { t: 'Home Expenses', s: 'Personal — not in Net Profit', v: inr(c.homeExpenses) },
+    { t: 'Net after Home', s: 'Net Profit − Home expenses', v: inr(c.netAfterHome), gold: true },
     { t: 'Brokerage', s: 'Party Freight − Vehicle Freight', v: inr(c.brokerage) },
     { t: 'Outstanding', s: 'Pending party balances', v: inr(c.outstanding) },
   ];
@@ -71,7 +74,7 @@ export default function Dashboard() {
       </div>
 
       {/* stat cards */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {cards.map((k, i) => (
           <motion.div key={k.t} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}
             className={`card p-5 ${k.gold ? 'ring-1 ring-gold-500/25' : ''}`}>

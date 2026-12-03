@@ -106,6 +106,17 @@ and no un-voided payments. Payments can be voided with a reason (never deleted).
 `POST /api/invoices/:id/payments/:pid/void`, `GET /api/invoices/:id/pdf[?download=1]`,
 `GET|PUT /api/settings/company`, `GET /api/export/party`.
 
+## 5b. Expenses (Vehicle, Office, Salary, Home, Other)
+The Service Expenses page is now **Expenses** with five categories. Records stay in the existing
+`services` collection; old records have no category and count as **Vehicle**.
+- Vehicle number is required only for Vehicle expenses.
+- Dashboard: **Other Expenses** = Vehicle + Office + Salary + Other + trip repairs, and
+  **Net Profit** = Income − Trip expenses − Other expenses. **Home** expenses are personal and are
+  shown separately with **Net after Home** = Net Profit − Home.
+- Exports: *Vehicle Service Register* (vehicle only, unchanged) and new *All Expenses*
+  (`GET /api/export/expenses?fy=&category=`): an All sheet with category totals + one sheet per category.
+- `GET /api/services?category=&q=&fy=` also returns `sum` and `byCategory`.
+
 ## 6. Data safety
 - No collection is dropped or rewritten. Trips get optional new fields only (`billNo`, `invoiceId`,
   `driverExpOverride`, `vehicleBalanceOverride`); old documents stay readable.

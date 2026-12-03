@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api, downloadExport, getError } from '../lib/api';
 
-type Kind = 'trips' | 'party' | 'drivers' | 'service-register';
+type Kind = 'trips' | 'party' | 'drivers' | 'service-register' | 'expenses';
 const ITEMS: { kind: Kind; label: string; note: string }[] = [
   { kind: 'trips', label: 'Full Trip Register', note: 'SMT TRIP workbook · 12 monthly sheets' },
   { kind: 'party', label: 'Party-wise Trips', note: 'One party, or every party on its own sheet' },
   { kind: 'drivers', label: 'Driver Statement', note: 'Vehicle freight only — no party freight' },
-  { kind: 'service-register', label: 'Vehicle Service Register', note: 'Service & repair expenses' },
+  { kind: 'service-register', label: 'Vehicle Service Register', note: 'Vehicle service & repair expenses' },
+  { kind: 'expenses', label: 'All Expenses', note: 'Vehicle, office, salary, home, other' },
 ];
 
 const fyText = (y: number) => `${y}-${String((y + 1) % 100).padStart(2, '0')}`;

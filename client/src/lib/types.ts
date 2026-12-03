@@ -32,9 +32,18 @@ export interface Trip {
   status: TripStatus; fyStartYear: number; createdAt: string;
 }
 
-export interface Service {
-  _id: string; date: string; vehicleNo: string; serviceType: string;
-  description: string; amount: number; odometer: number; nextDueDate?: string; remarks: string;
-}
-export const SERVICE_TYPES = ['Tyre','Engine','Oil','Insurance','FC','Permit','Road Tax','Battery','Maintenance','Repairs','Workshop','Other'];
+export type ExpenseCategory = 'Vehicle' | 'Office' | 'Salary' | 'Home' | 'Other';
+export const EXPENSE_CATEGORIES: ExpenseCategory[] = ['Vehicle', 'Office', 'Salary', 'Home', 'Other'];
+export const EXPENSE_TYPES: Record<ExpenseCategory, string[]> = {
+  Vehicle: ['Tyre', 'Engine', 'Oil', 'Insurance', 'FC', 'Permit', 'Road Tax', 'Battery', 'Maintenance', 'Repairs', 'Workshop', 'Other'],
+  Office: ['Rent', 'Electricity', 'Internet / Phone', 'Stationery', 'Accounting / Audit', 'Bank Charges', 'Travel', 'Other'],
+  Salary: ['Driver Salary', 'Staff Salary', 'Bonus', 'Other'],
+  Home: ['Household', 'Groceries', 'Rent / EMI', 'Electricity', 'School Fees', 'Medical', 'Other'],
+  Other: ['Other'],
+};
 
+export interface Service {
+  _id: string; date: string; category?: ExpenseCategory; vehicleNo: string; serviceType: string;
+  description: string; amount: number; odometer: number | null; nextDueDate?: string; remarks: string;
+}
+export const SERVICE_TYPES = EXPENSE_TYPES.Vehicle;

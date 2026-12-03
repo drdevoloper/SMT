@@ -7,7 +7,7 @@ const NAV: { to: string; label: string; icon: string; end?: boolean; admin?: boo
   { to: '/', label: 'Dashboard', icon: '📊', end: true },
   { to: '/trips', label: 'Trips', icon: '🚚' },
   { to: '/billing', label: 'Billing', icon: '🧾', admin: true },
-  { to: '/services', label: 'Service Expenses', icon: '🔧' },
+  { to: '/services', label: 'Expenses', icon: '🔧' },
   { to: '/settings', label: 'Settings', icon: '⚙️' },
 ];
 
