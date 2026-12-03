@@ -56,7 +56,8 @@ const totalsSchema = new mongoose.Schema(
 
 const invoiceSchema = new mongoose.Schema(
   {
-    invoiceNo: { type: String, default: undefined },   // assigned by the server when issued
+    invoiceNo: { type: String, default: undefined },   // final number, set when issued (unique)
+    requestedNo: { type: String, trim: true, default: '' }, // bill no chosen on the draft (from the trip's Bill No or typed); '' = next in series
     invoiceSeq: { type: Number, default: undefined },
     status: { type: String, enum: ['Draft', 'Issued', 'Cancelled'], default: 'Draft', index: true },
     invoiceDate: { type: Date, required: true, index: true },

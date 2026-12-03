@@ -23,6 +23,7 @@ export type DisplayStatus = InvoiceStatus | 'Paid' | 'Partially Paid' | 'Overdue
 export interface Invoice {
   _id: string;
   invoiceNo?: string;
+  requestedNo?: string;
   status: InvoiceStatus;
   displayStatus: DisplayStatus;
   invoiceDate: string; movementDate?: string | null; dueDate?: string | null; paymentTermsDays: number;

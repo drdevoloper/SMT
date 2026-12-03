@@ -22,6 +22,16 @@ export function round(v: unknown, d = 2): number {
 
 export const defaultBata = (vehicleFreight: unknown) => round(n(vehicleFreight) * BATA_RATE);
 
+/** Mirror of server bataFromMode: auto | percent | perDay | fixed. */
+export function bataFromMode(t: { bataMode?: string; vehicleFreight?: unknown; bataPercent?: unknown; bataPerDay?: unknown; bataDays?: unknown; driverBataOverride?: unknown }): number | null {
+  switch (t.bataMode) {
+    case 'auto': return null;
+    case 'percent': return round(n(t.vehicleFreight) * n(t.bataPercent) / 100);
+    case 'perDay': return round(n(t.bataPerDay) * n(t.bataDays));
+    default: return hasValue(t.driverBataOverride) ? n(t.driverBataOverride) : null;
+  }
+}
+
 type V = number | string | null | undefined;
 export interface CalcInput {
   partyFreight?: V; vehicleFreight?: V; advanceReceived?: V; driverAdvance?: V;

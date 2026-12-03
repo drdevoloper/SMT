@@ -149,3 +149,10 @@ test('advance counts as received: balance, status and payment limit', () => {
   assert.equal(effectiveStatus({ ...inv, amountPaid: 35500 }), 'Paid');
   assert.equal(computeInvoiceTotals({ lines: [{ rate: 1000 }], advance: 5000 }).totals.advance, 1000); // capped at total
 });
+
+test('requested bill no: letters, digits, - and / only', () => {
+  assert.equal(invoiceSchema.parse({ invoiceDate: '2026-12-03', requestedNo: '2865' }).requestedNo, '2865');
+  assert.equal(invoiceSchema.parse({ invoiceDate: '2026-12-03', requestedNo: 'SMT/2865' }).requestedNo, 'SMT/2865');
+  assert.equal(invoiceSchema.parse({ invoiceDate: '2026-12-03' }).requestedNo, '');
+  assert.equal(invoiceSchema.safeParse({ invoiceDate: '2026-12-03', requestedNo: '28 65$' }).success, false);
+});

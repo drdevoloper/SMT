@@ -82,7 +82,7 @@ added as a charge); taxable = lines + charges − discount; GST none / CGST+SGST
 reverse charge shows tax without adding it; total rounded to the rupee (optional). All maths in
 paise on the server; the server recalculates on every save and at issue.
 
-**Numbering** — continues the workbook's Bill No series: the counter starts after the highest
+**Numbering** — the **Bill No typed on the trip** is used as the invoice number (shown on the draft, editable in the editor as "Invoice / Bill No"; each number can belong to only one invoice). If it is left blank, the number continues the workbook's Bill No series: the counter starts after the highest
 numeric Bill No on any trip or invoice (changeable in Settings, optional prefix). Assigned only at
 issue, inside a transaction; numbers already typed on trips are skipped; unique index as the final
 guard. The number is written into the trips' Bill No.

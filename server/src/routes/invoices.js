@@ -35,6 +35,7 @@ function present(inv) {
 function applyDraft(doc, body) {
   const fields = ['invoiceDate', 'movementDate', 'partyName', 'billTo', 'from', 'to', 'sName', 'refNo', 'remarks', 'paymentInstructions', 'charges', 'tax', 'roundToRupee'];
   for (const k of fields) if (body[k] !== undefined) doc[k] = body[k];
+  doc.requestedNo = body.requestedNo || '';
   doc.discount = body.discount ?? 0;
   doc.advance = body.advance ?? 0;
   doc.paymentTermsDays = body.paymentTermsDays ?? 0;
@@ -45,6 +46,14 @@ function applyDraft(doc, body) {
   doc.totals = totals;
   doc.dueDate = dueDateFor(doc.invoiceDate, doc.paymentTermsDays);
   doc.fyStartYear = fyStartYear(doc.invoiceDate);
+}
+
+/** A bill number may belong to only one invoice (issued, cancelled or another draft). */
+async function assertNumberFree(no, selfId, session) {
+  if (!no) return;
+  const other = await Invoice.findOne({ _id: { $ne: selfId }, isDeleted: false, $or: [{ invoiceNo: no }, { status: 'Draft', requestedNo: no }] })
+    .session(session).select('invoiceNo status').lean();
+  if (other) throw httpError(409, other.status === 'Draft' ? `Bill No ${no} is already used on another draft invoice.` : `Bill No ${no} is already used by invoice ${other.invoiceNo} (${other.status.toLowerCase()}).`);
 }
 
 /**
@@ -86,7 +95,7 @@ export async function nextInvoiceNumber(prefix, session) {
   for (let i = 0; i < 200; i++) {
     const c = await Counter.findOneAndUpdate({ _id: 'invoice' }, { $inc: { seq: 1 } }, { new: true, session });
     const no = formatInvoiceNo(prefix, c.seq);
-    const clash = await Invoice.exists({ invoiceNo: no }).session(session)
+    const clash = await Invoice.exists({ $or: [{ invoiceNo: no }, { status: 'Draft', isDeleted: false, requestedNo: no }] }).session(session)
       || await Trip.exists({ billNo: no, isDeleted: false }).session(session);
     if (!clash) return { invoiceNo: no, invoiceSeq: c.seq };
   }
@@ -114,7 +123,7 @@ router.get('/', async (req, res, next) => {
     let items = (await Invoice.find(q).sort({ invoiceDate: -1, createdAt: -1 }).select('-issuedSnapshot').lean()).map(present);
     if (req.query.q) {
       const s = String(req.query.q).toLowerCase();
-      items = items.filter((i) => [i.invoiceNo, i.billTo?.name, i.partyName, ...(i.lines || []).flatMap((l) => [l.vehicleNo, l.containerNo])]
+      items = items.filter((i) => [i.invoiceNo, i.requestedNo, i.billTo?.name, i.partyName, ...(i.lines || []).flatMap((l) => [l.vehicleNo, l.containerNo])]
         .some((v) => String(v || '').toLowerCase().includes(s)));
     }
     if (req.query.status) items = items.filter((i) => i.displayStatus === req.query.status || i.status === req.query.status);
@@ -132,8 +141,8 @@ router.get('/eligible-trips', async (req, res, next) => {
     if (!req.query.fy) delete filter.date;
     const own = isId(req.query.invoiceId) ? new mongoose.Types.ObjectId(String(req.query.invoiceId)) : null;
     filter.$and = [{ $or: [{ invoiceId: null }, { invoiceId: { $exists: false } }, ...(own ? [{ invoiceId: own }] : [])] }];
-    // Trips that already carry a Bill No were billed outside the CRM (paper/Word bills) — hidden unless asked.
-    if (req.query.includeBilled !== '1') filter.$and.push({ $or: [{ billNo: '' }, { billNo: null }, { billNo: { $exists: false } }, ...(own ? [{ invoiceId: own }] : [])] });
+    // Trips already on another invoice are excluded above. Trips with a typed Bill No are listed:
+    // that bill no becomes the invoice number.
     const trips = await Trip.find(filter).sort({ date: -1 }).limit(300).lean();
     res.json({ trips: trips.map((t) => ({ ...t, ...computeTrip(t) })) });
   } catch (e) { next(e); }
@@ -163,6 +172,7 @@ router.post('/', validate(invoiceSchema), async (req, res, next) => {
     const inv = await withTransaction(async (session) => {
       const doc = new Invoice({ status: 'Draft', clientRequestId: req.body.clientRequestId, createdBy: req.user.id, updatedBy: req.user.id });
       applyDraft(doc, req.body);
+      await assertNumberFree(doc.requestedNo, doc._id, session);
       await doc.save({ session });
       await syncTripReservations(doc, session);
       return doc;
@@ -187,6 +197,7 @@ router.put('/:id', validate(invoiceSchema), async (req, res, next) => {
       if (!doc) throw httpError(404, 'Invoice not found');
       if (doc.status !== 'Draft') throw httpError(409, 'Issued invoices cannot be edited. Use "Revise" (cancel & re-issue) instead.');
       applyDraft(doc, req.body);
+      await assertNumberFree(doc.requestedNo, doc._id, session);
       doc.updatedBy = req.user.id;
       await doc.save({ session });
       await syncTripReservations(doc, session);
@@ -214,7 +225,18 @@ router.post('/:id/issue', async (req, res, next) => {
       // Recalculate on the server one last time (never trust stored client numbers).
       const { lines, charges, totals } = computeInvoiceTotals(doc.toObject());
       doc.lines = lines; doc.charges = charges; doc.totals = totals;
-      const { invoiceNo, invoiceSeq } = await nextInvoiceNumber(company.invoicePrefix, session);
+      let invoiceNo, invoiceSeq;
+      if (doc.requestedNo) {
+        // The bill no from the trip / typed on the draft becomes the invoice number.
+        await assertNumberFree(doc.requestedNo, doc._id, session);
+        invoiceNo = doc.requestedNo;
+        const digits = /(\d+)$/.exec(invoiceNo);
+        invoiceSeq = digits ? Number(digits[1]) : undefined;
+        // Keep the automatic series ahead of manually chosen numbers.
+        if (invoiceSeq) await Counter.updateOne({ _id: 'invoice' }, { $max: { seq: invoiceSeq } }, { session, upsert: true });
+      } else {
+        ({ invoiceNo, invoiceSeq } = await nextInvoiceNumber(company.invoicePrefix, session));
+      }
       doc.invoiceNo = invoiceNo;
       doc.invoiceSeq = invoiceSeq;
       doc.status = 'Issued';
@@ -378,7 +400,7 @@ router.get('/:id/pdf', async (req, res, next) => {
     } else {
       const company = await getCompanySettings();
       const { lines, charges, totals } = computeInvoiceTotals(inv);
-      docData = { ...inv, lines, charges, totals, company, invoiceNo: '', watermark: 'DRAFT' };
+      docData = { ...inv, lines, charges, totals, company, invoiceNo: inv.requestedNo || '', watermark: 'DRAFT' };
     }
     const buf = await renderInvoicePdf(docData);
     const name = `Invoice ${inv.invoiceNo || 'DRAFT'}${inv.billTo?.name ? ' - ' + inv.billTo.name : ''}.pdf`.replace(/[\\/:*?"<>|]/g, ' ');

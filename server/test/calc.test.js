@@ -124,3 +124,16 @@ test('summarizeTrips: income is party freight, expenses are column Z, profit = i
   assert.ok(close(s.tripExpense, z));
   assert.ok(close(s.profit, income - z));
 });
+
+test('bata calculator modes: 12% / custom % / per day / fixed', async () => {
+  const { bataFromMode } = await import('../src/utils/calc.js');
+  const vf = { vehicleFreight: 50000 };
+  assert.equal(bataFromMode({ ...vf, bataMode: 'auto', driverBataOverride: 999 }), null); // -> formula 12%
+  assert.equal(computeTrip({ ...vf, driverBataOverride: bataFromMode({ ...vf, bataMode: 'auto' }) }).driverBata, 6000);
+  assert.equal(bataFromMode({ ...vf, bataMode: 'percent', bataPercent: 10 }), 5000);
+  assert.equal(bataFromMode({ ...vf, bataMode: 'perDay', bataPerDay: 600, bataDays: 7 }), 4200);
+  assert.equal(bataFromMode({ ...vf, bataMode: 'fixed', driverBataOverride: 3500 }), 3500);
+  assert.equal(bataFromMode({ ...vf, bataMode: 'fixed', driverBataOverride: 0 }), 0);
+  assert.equal(bataFromMode({ ...vf, driverBataOverride: 2500 }), 2500); // old trips without a mode keep their typed value
+  if (clientCalc) assert.equal(clientCalc.bataFromMode({ ...vf, bataMode: 'perDay', bataPerDay: '600', bataDays: '7' }), 4200);
+});

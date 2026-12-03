@@ -49,7 +49,9 @@ const tripFields = {
   partyFreight: amount, advanceReceived: amount, loadingExp: amount, unloadingExp: amount, rBalance: amount, halting: amount,
   // vehicle / fuel / driver
   vehicleFreight: amount, driverHalting: amount, fuelLitres: amount, fuelRate: amount, fuelAmount: amount, toll: amount,
-  driverBataOverride: amount, vehicleExpense: amount, otherExpense: amount, vehicleBalanceOverride: amount,
+  driverBataOverride: amount, bataMode: z.enum(['auto', 'percent', 'perDay', 'fixed']).nullable().optional(),
+  bataPercent: amount, bataPerDay: amount, bataDays: amount,
+  vehicleExpense: amount, otherExpense: amount, vehicleBalanceOverride: amount,
   driverExpOverride: amount, driverAdvance: amount, kmBefore: amount, kmAfter: amount,
   // completion
   remainingReceived: amount, repairCost: amount,
@@ -117,6 +119,7 @@ const invoiceLine = z.object({
 
 export const invoiceSchema = z.object({
   clientRequestId: z.string().trim().min(8).max(80).optional(),
+  requestedNo: z.string().trim().max(30).regex(/^[A-Za-z0-9\-\/]*$/, 'Bill No may contain letters, digits, - and / only').optional().default(''),
   invoiceDate: z.coerce.date(),
   paymentTermsDays: z.preprocess(toNum, z.number().int().min(0).max(365).nullable().optional()),
   partyName: str(80),

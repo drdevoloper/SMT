@@ -21,6 +21,7 @@ export interface Trip {
   fuelLitres: Amt; fuelRate: Amt; fuelAmount: Amt;
   driverHalting: Amt; toll: Amt; vehicleExpense: Amt; otherExpense: Amt;
   driverBataOverride: Amt; driverExpOverride: Amt; vehicleBalanceOverride: Amt;
+  bataMode?: 'auto' | 'percent' | 'perDay' | 'fixed' | null; bataPercent?: Amt; bataPerDay?: Amt; bataDays?: Amt;
   kmBefore: Amt; kmAfter: Amt;
   remainingReceived: Amt; repairCost: Amt;
   remarks: string;

@@ -159,3 +159,15 @@ test('existing trips are untouched by billing reads', { skip }, async () => {
   await call('GET', `/api/invoices/eligible-trips?party=${RUN}`);
   assert.equal(await Trip.countDocuments({ partyName: { $ne: RUN } }), before);
 });
+
+test('the trip Bill No becomes the invoice number; a number cannot be used twice', { skip }, async () => {
+  const no = String(900000 + Math.floor(Math.random() * 90000));
+  const t = await makeTrip({ billNo: no });
+  const d = await call('POST', '/api/invoices', { ...draftBody([t]), requestedNo: no });
+  assert.equal(d.status, 201);
+  assert.equal((await call('POST', '/api/invoices', { ...draftBody([await makeTrip()]), requestedNo: no })).status, 409);
+  const iss = await call('POST', `/api/invoices/${d.body.invoice._id}/issue`);
+  assert.equal(iss.body.invoice.invoiceNo, no);
+  const pdf = await call('GET', `/api/invoices/${d.body.invoice._id}/pdf`);
+  assert.equal(pdf.status, 200);
+});

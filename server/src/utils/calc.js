@@ -55,6 +55,22 @@ export function round(v, d = 2) {
   return Math.round((n(v) + Number.EPSILON) * f) / f;
 }
 
+/**
+ * Driver bata from the trip form's bata calculator (stored in driverBataOverride):
+ *   auto    -> null  (formula R*12%)
+ *   percent -> Vehicle Freight × bataPercent / 100
+ *   perDay  -> bataPerDay × bataDays
+ *   fixed   -> the amount typed (driverBataOverride as entered)
+ */
+export function bataFromMode(t) {
+  switch (t.bataMode) {
+    case 'auto': return null;
+    case 'percent': return round(n(t.vehicleFreight) * n(t.bataPercent) / 100);
+    case 'perDay': return round(n(t.bataPerDay) * n(t.bataDays));
+    default: return hasValue(t.driverBataOverride) ? n(t.driverBataOverride) : null;
+  }
+}
+
 export function defaultBata(vehicleFreight) {
   return round(n(vehicleFreight) * BATA_RATE);
 }

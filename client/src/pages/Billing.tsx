@@ -83,7 +83,7 @@ export default function Billing() {
                 <tbody>
                   {data?.items.map((i) => (
                     <tr key={i._id} className="cursor-pointer border-t hover:bg-white/5" style={{ borderColor: 'var(--glass-brd)' }} onClick={() => navigate(`/billing/${i._id}`)}>
-                      <td className="px-3 py-2.5 font-semibold">{i.invoiceNo || <span style={{ color: 'var(--muted)' }}>Draft</span>}</td>
+                      <td className="px-3 py-2.5 font-semibold">{i.invoiceNo || (i.requestedNo ? <>{i.requestedNo} <span className="text-xs font-normal" style={{ color: 'var(--muted)' }}>draft</span></> : <span style={{ color: 'var(--muted)' }}>Draft</span>)}</td>
                       <td className="px-3 py-2.5">{i.billTo?.name || i.partyName || '—'}</td>
                       <td className="whitespace-nowrap px-3 py-2.5">{shortDate(i.invoiceDate)}</td>
                       <td className="px-3 py-2.5">{inr2(i.totals?.total)}</td>
@@ -106,7 +106,7 @@ export default function Billing() {
               {data?.items.map((i) => (
                 <Link key={i._id} to={`/billing/${i._id}`} className="flex items-center justify-between gap-2 p-3">
                   <div>
-                    <div className="font-semibold">{i.invoiceNo || 'Draft'} · {i.billTo?.name || i.partyName || '—'}</div>
+                    <div className="font-semibold">{i.invoiceNo || (i.requestedNo ? `${i.requestedNo} (draft)` : 'Draft')} · {i.billTo?.name || i.partyName || '—'}</div>
                     <div className="text-xs" style={{ color: 'var(--muted)' }}>{shortDate(i.invoiceDate)} · {inr2(i.totals?.total)}{i.status === 'Issued' && i.balance > 0 ? ` · due ${inr2(i.balance)}` : ''}</div>
                   </div>
                   <InvoiceBadge s={i.displayStatus} />

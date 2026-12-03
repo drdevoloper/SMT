@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { computeTrip } from '../utils/calc.js';
+import { computeTrip, bataFromMode } from '../utils/calc.js';
 import { fyStartYear } from '../utils/fy.js';
 
 // Optional amount: left blank -> null (exported as a blank cell, treated as 0 in formulas).
@@ -43,6 +43,11 @@ const tripSchema = new mongoose.Schema(
     fuelAmount: amt,          // U  Rs
     toll: amt,                // V  Toll Exp
     driverBataOverride: { type: Number, default: null }, // W  manual Driver pata (null = R*12%)
+    // Bata calculator on the trip form. 'auto' = 12% of vehicle freight; others fill driverBataOverride.
+    bataMode: { type: String, enum: ['auto', 'percent', 'perDay', 'fixed', null], default: null },
+    bataPercent: amt,         // percent mode: % of vehicle freight
+    bataPerDay: amt,          // per-day mode: ₹ per day
+    bataDays: amt,            // per-day mode: number of days
     vehicleExpense: amt,      // X  v.exp
     otherExpense: amt,        // Y  Other exp
     vehicleBalanceOverride: { type: Number, default: null }, // AA typed value in historical rows
@@ -83,6 +88,8 @@ const tripSchema = new mongoose.Schema(
 );
 
 tripSchema.pre('save', function (next) {
+  // Server is the authority: re-derive the bata from the chosen calculator mode.
+  if (this.bataMode) this.driverBataOverride = bataFromMode(this);
   Object.assign(this, computeTrip(this));
   this.fyStartYear = fyStartYear(this.date);
   next();

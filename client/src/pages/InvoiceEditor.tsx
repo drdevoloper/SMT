@@ -17,7 +17,7 @@ interface LineF { _id?: string; _adv?: number; tripId?: string | null; tripDate?
 interface ChargeF { label: string; detail: string; unit: string; rate: string; qty: string; amount: string }
 const blankCharge = (): ChargeF => ({ label: '', detail: '', unit: '', rate: '', qty: '', amount: '' });
 interface FormF {
-  invoiceDate: string; movementDate: string; paymentTermsDays: string; partyName: string;
+  requestedNo: string; invoiceDate: string; movementDate: string; paymentTermsDays: string; partyName: string;
   billTo: { name: string; address: string; gstin: string; stateName: string; phone: string };
   from: string; to: string; sName: string; refNo: string; remarks: string; paymentInstructions: string;
   lines: LineF[]; charges: ChargeF[]; discount: string; advance: string;
@@ -26,14 +26,14 @@ interface FormF {
 }
 
 const emptyForm = (c?: Partial<Company>): FormF => ({
-  invoiceDate: today(), movementDate: '', paymentTermsDays: toInput(c?.defaultPaymentTermsDays || ''), partyName: '',
+  requestedNo: '', invoiceDate: today(), movementDate: '', paymentTermsDays: toInput(c?.defaultPaymentTermsDays || ''), partyName: '',
   billTo: { name: '', address: '', gstin: '', stateName: '', phone: '' },
   from: '', to: '', sName: '', refNo: '', remarks: c?.defaultRemarks || '', paymentInstructions: c?.defaultPaymentInstructions || '',
   lines: [], charges: [], discount: '', advance: '', tax: { mode: 'none', rate: '', reverseCharge: false }, roundToRupee: true,
 });
 
 const fromInvoice = (i: Invoice): FormF => ({
-  invoiceDate: inputDate(i.invoiceDate), movementDate: inputDate(i.movementDate || undefined), paymentTermsDays: toInput(i.paymentTermsDays || ''), partyName: i.partyName || '',
+  requestedNo: i.requestedNo || '', invoiceDate: inputDate(i.invoiceDate), movementDate: inputDate(i.movementDate || undefined), paymentTermsDays: toInput(i.paymentTermsDays || ''), partyName: i.partyName || '',
   billTo: { name: i.billTo?.name || '', address: i.billTo?.address || '', gstin: i.billTo?.gstin || '', stateName: i.billTo?.stateName || '', phone: i.billTo?.phone || '' },
   from: i.from || '', to: i.to || '', sName: i.sName || '', refNo: i.refNo || '', remarks: i.remarks || '', paymentInstructions: i.paymentInstructions || '',
   lines: i.lines.map((l) => ({ ...l, tripId: l.tripId || null, tripDate: l.tripDate || null, rate: toInput(l.rate), qty: toInput(l.qty ?? 1) })),
@@ -120,7 +120,7 @@ export default function InvoiceEditor() {
       return { ...s, dueDate: s.dueDate || null, company: s.company, watermark: inv.status === 'Cancelled' ? 'CANCELLED' : '' };
     }
     return {
-      ...form, invoiceNo: '', dueDate: live.dueDate ? live.dueDate.toISOString() : null,
+      ...form, invoiceNo: form.requestedNo || '', dueDate: live.dueDate ? live.dueDate.toISOString() : null,
       movementDate: form.movementDate || null, lines: live.lines, charges: live.charges, tax: { ...form.tax, rate: Number(parseAmount(form.tax.rate)) || 0 },
       totals: live.totals, company: company || {}, watermark: 'DRAFT',
     };
@@ -128,14 +128,13 @@ export default function InvoiceEditor() {
 
   /* ---------------- trip picker (drafts) ---------------- */
   const [pickParty, setPickParty] = useState('');
-  const [includeBilled, setIncludeBilled] = useState(false);
   const { data: parties } = useQuery({ queryKey: ['parties'], enabled: editable, queryFn: async () => (await api.get('/api/trips/parties')).data.parties as string[] });
   const party = pickParty || form.partyName;
   const { data: eligible, isFetching: loadingTrips } = useQuery({
-    queryKey: ['eligible', party, includeBilled, id],
+    queryKey: ['eligible', party, id],
     enabled: editable && Boolean(party),
     queryFn: async () => {
-      const p = new URLSearchParams({ party, ...(includeBilled ? { includeBilled: '1' } : {}), ...(id ? { invoiceId: id } : {}) });
+      const p = new URLSearchParams({ party, ...(id ? { invoiceId: id } : {}) });
       return (await api.get(`/api/invoices/eligible-trips?${p}`)).data.trips as Trip[];
     },
   });
@@ -149,6 +148,8 @@ export default function InvoiceEditor() {
     line._adv = adv;
     return {
       ...f, lines: [...f.lines, line], charges,
+      // The trip's Bill No becomes the invoice number.
+      requestedNo: f.requestedNo || (t.billNo || '').trim(),
       advance: advanceManual ? f.advance : toInput([...f.lines, line].reduce((a, x) => a + (x._adv || 0), 0) || ''),
       movementDate: f.movementDate || inputDate(t.date),
       partyName: f.partyName || t.partyName,
@@ -191,7 +192,8 @@ export default function InvoiceEditor() {
   };
 
   const issue = async () => {
-    if (!confirm('Issue this invoice? A bill number will be assigned and the invoice will be locked. Later changes need "Revise".')) return;
+    const no = form.requestedNo || `${companyRes?.nextInvoiceNo ?? 'next'} (next in series)`;
+    if (!confirm(`Issue this invoice as Bill No ${no}? The invoice will be locked. Later changes need "Revise".`)) return;
     const savedId = dirty || isNew ? await save() : id;
     if (!savedId) return;
     await act('issue', async () => { await api.post(`/api/invoices/${savedId}/issue`); if (savedId === id) await load(); else navigate(`/billing/${savedId}`); }, 'Invoice issued.');
@@ -238,12 +240,12 @@ export default function InvoiceEditor() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-xl font-bold">
-            {isNew ? 'New Invoice' : inv?.invoiceNo ? `Invoice ${inv.invoiceNo}` : 'Draft Invoice'}
+            {inv?.invoiceNo ? `Invoice ${inv.invoiceNo}` : form.requestedNo ? `Invoice ${form.requestedNo}` : isNew ? 'New Invoice' : 'Draft Invoice'}
             {inv && <InvoiceBadge s={inv.displayStatus} />}
             {dirty && <span className="text-xs font-normal text-amber-400">· unsaved changes</span>}
           </h1>
           <p className="text-sm" style={{ color: 'var(--muted)' }}>
-            {editable ? 'Edit, preview, save. The bill number is assigned when you issue.' : inv?.status === 'Cancelled' ? `Cancelled ${inv.cancelledAt ? shortDate(inv.cancelledAt) : ''} — ${inv.cancelReason}` : `Issued ${inv?.issuedAt ? shortDate(inv.issuedAt) : ''} · locked`}
+            {editable ? 'Edit, preview, save. The Bill No is taken from the trip (or the next number) and locked when you issue.' : inv?.status === 'Cancelled' ? `Cancelled ${inv.cancelledAt ? shortDate(inv.cancelledAt) : ''} — ${inv.cancelReason}` : `Issued ${inv?.issuedAt ? shortDate(inv.issuedAt) : ''} · locked`}
             {inv?.revisionOf && <> · <Link className="text-gold-400" to={`/billing/${inv.revisionOf}`}>previous version</Link></>}
             {inv?.revisedBy && <> · <Link className="text-gold-400" to={`/billing/${inv.revisedBy}`}>revised version →</Link></>}
           </p>
@@ -278,10 +280,6 @@ export default function InvoiceEditor() {
                       {parties?.map((p) => <option key={p} value={p}>{p}</option>)}
                     </select>
                   </Field>
-                  <label className="mt-6 flex items-center gap-2 text-xs" style={{ color: 'var(--muted)' }}>
-                    <input type="checkbox" checked={includeBilled} onChange={(e) => setIncludeBilled(e.target.checked)} />
-                    Show trips that already have a Bill No
-                  </label>
                 </div>
                 {party && (
                   <div className="mt-3 max-h-64 overflow-auto rounded-xl border" style={{ borderColor: 'var(--glass-brd)' }}>
@@ -319,6 +317,10 @@ export default function InvoiceEditor() {
                   <div className="col-span-2"><Field label="Address" hint="optional"><textarea className="input" rows={2} value={form.billTo.address} onChange={(e) => set('billTo', { ...form.billTo, address: e.target.value })} /></Field></div>
                   <Field label="State" hint="optional"><input className="input" value={form.billTo.stateName} onChange={(e) => set('billTo', { ...form.billTo, stateName: e.target.value })} /></Field>
                   <Field label="Phone" hint="optional"><input className="input" value={form.billTo.phone} onChange={(e) => set('billTo', { ...form.billTo, phone: e.target.value })} /></Field>
+                  <Field label="Invoice / Bill No" hint={form.requestedNo ? 'from trip / typed' : `blank = next (${companyRes?.nextInvoiceNo ?? '…'})`}>
+                    <input className="input" value={form.requestedNo} placeholder={companyRes?.nextInvoiceNo ? String(companyRes.nextInvoiceNo) : ''}
+                      onChange={(e) => set('requestedNo', e.target.value.replace(/[^A-Za-z0-9\-/]/g, ''))} />
+                  </Field>
                   <Field label="Invoice date"><input type="date" className="input" value={form.invoiceDate} onChange={(e) => set('invoiceDate', e.target.value)} /></Field>
                   <Field label="Movement date" hint="optional"><input type="date" className="input" value={form.movementDate} onChange={(e) => set('movementDate', e.target.value)} /></Field>
                   <Field label="Payment terms (days)" hint={live.dueDate ? `due ${shortDate(live.dueDate.toISOString())}` : 'no due date'}>

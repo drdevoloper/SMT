@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, getError } from '../lib/api';
-import { computeTrip, defaultBata, round } from '../lib/calc';
+import { computeTrip, bataFromMode, round } from '../lib/calc';
 import { inr2, inputDate, today } from '../lib/format';
 import { parseAmount, toInput } from '../lib/numeric';
 import { Field, Spinner } from '../components/ui';
@@ -14,10 +14,10 @@ const AMOUNT_KEYS = [
   'size', 'partyFreight', 'vehicleFreight', 'advanceReceived', 'driverAdvance', 'loadingExp', 'unloadingExp',
   'rBalance', 'halting', 'fuelLitres', 'fuelRate', 'fuelAmount', 'driverHalting', 'toll', 'vehicleExpense',
   'otherExpense', 'kmBefore', 'kmAfter', 'remainingReceived', 'repairCost',
-  'driverBataOverride', 'driverExpOverride', 'vehicleBalanceOverride',
+  'driverBataOverride', 'driverExpOverride', 'vehicleBalanceOverride', 'bataPercent', 'bataPerDay', 'bataDays',
 ] as const;
 type AmountKey = (typeof AMOUNT_KEYS)[number];
-const TEXT_KEYS = ['date', 'billNo', 'vehicleNo', 'driverName', 'containerNo', 'partyName', 'from', 'to', 'weight', 'imEx', 'remarks', 'status'] as const;
+const TEXT_KEYS = ['bataMode', 'date', 'billNo', 'vehicleNo', 'driverName', 'containerNo', 'partyName', 'from', 'to', 'weight', 'imEx', 'remarks', 'status'] as const;
 type Form = Record<AmountKey | (typeof TEXT_KEYS)[number], string>;
 
 const LABEL: Record<AmountKey, string> = {
@@ -27,11 +27,12 @@ const LABEL: Record<AmountKey, string> = {
   driverHalting: 'Driver Halting', toll: 'Toll', vehicleExpense: 'Vehicle Expense', otherExpense: 'Other Expense',
   kmBefore: 'KM Before', kmAfter: 'KM After', remainingReceived: 'Remaining Received', repairCost: 'Repair Cost',
   driverBataOverride: 'Driver Bata', driverExpOverride: 'Driver Expense', vehicleBalanceOverride: 'Vehicle Balance',
+  bataPercent: 'Bata %', bataPerDay: 'Bata per day', bataDays: 'Bata days',
 };
 
 const blankForm = (): Form => {
   const f = Object.fromEntries([...AMOUNT_KEYS, ...TEXT_KEYS].map((k) => [k, ''])) as Form;
-  f.date = today(); f.size = '40'; f.imEx = 'IM'; f.status = 'Booking';
+  f.date = today(); f.size = '40'; f.imEx = 'IM'; f.status = 'Booking'; f.bataMode = 'auto';
   return f;
 };
 
@@ -40,6 +41,8 @@ const fromTrip = (t: Trip): Form => {
   for (const k of TEXT_KEYS) f[k] = String((t as unknown as Record<string, unknown>)[k] ?? '');
   for (const k of AMOUNT_KEYS) f[k] = toInput((t as unknown as Record<string, unknown>)[k]);
   f.date = inputDate(t.date);
+  // Older trips: a typed bata without a calculator mode is a fixed amount.
+  if (!t.bataMode) f.bataMode = t.driverBataOverride != null ? 'fixed' : 'auto';
   return f;
 };
 
@@ -80,6 +83,11 @@ export default function TripForm() {
 
   const set = (k: keyof Form, v: string) => setF((s) => {
     const next = { ...s, [k]: v };
+    // Bata calculator: keep the bata amount in step with the chosen method.
+    if (['bataMode', 'vehicleFreight', 'bataPercent', 'bataPerDay', 'bataDays'].includes(k) && next.bataMode !== 'fixed') {
+      const b = bataFromMode(next);
+      next.driverBataOverride = b === null ? '' : String(b);
+    }
     if ((k === 'fuelLitres' || k === 'fuelRate') && !fuelManual) {
       const l = parseAmount(next.fuelLitres), r = parseAmount(next.fuelRate);
       if (typeof l === 'number' && typeof r === 'number' && l > 0 && r > 0) next.fuelAmount = String(round(l * r));
@@ -90,7 +98,6 @@ export default function TripForm() {
   const calc = useMemo(() => computeTrip(f), [f]);
   const invalid = useMemo(() => AMOUNT_KEYS.filter((k) => parseAmount(f[k]) === undefined), [f]);
 
-  const bataManual = f.driverBataOverride !== '';
   const driverExpManual = f.driverExpOverride !== '';
 
   const copyPrevious = () => {
@@ -217,17 +224,25 @@ export default function TripForm() {
 
           <Section title="D · Driver">
             {amt('driverHalting', 'Driver Halting')}
-            <Field label="Driver Bata" hint={bataManual ? 'Manual' : '12% of Vehicle Freight'}>
-              <div className="flex gap-2">
-                <NumberInput
-                  ariaLabel="Driver Bata"
-                  value={bataManual ? f.driverBataOverride : toInput(defaultBata(f.vehicleFreight))}
-                  invalid={invalid.includes('driverBataOverride')}
-                  onChange={(v) => set('driverBataOverride', v)}
-                />
-                {bataManual && <button type="button" className="btn-ghost px-2 text-xs" title="Back to 12% of vehicle freight" onClick={() => set('driverBataOverride', '')}>12%</button>}
+            <div className="col-span-2 md:col-span-3 rounded-xl border p-3" style={{ borderColor: 'var(--glass-brd)' }}>
+              <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                <span className="label mb-0 mr-1">Driver Bata</span>
+                {([['auto', '12% of freight'], ['percent', 'Custom %'], ['perDay', 'Per day'], ['fixed', 'Fixed amount']] as const).map(([m, l]) => (
+                  <button key={m} type="button" onClick={() => set('bataMode', m)}
+                    className={`rounded-lg px-2.5 py-1 text-xs ${f.bataMode === m ? 'bg-gold-500 text-night-900' : 'bg-white/5 hover:bg-white/10'}`}>{l}</button>
+                ))}
               </div>
-            </Field>
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                {f.bataMode === 'percent' && amt('bataPercent', 'Percent of vehicle freight', '%')}
+                {f.bataMode === 'perDay' && amt('bataPerDay', 'Bata per day', '₹')}
+                {f.bataMode === 'perDay' && amt('bataDays', 'Days')}
+                {f.bataMode === 'fixed'
+                  ? amt('driverBataOverride', 'Bata amount', 'typed')
+                  : <Readout label="Bata amount" value={inr2(calc.driverBata)}
+                      hint={f.bataMode === 'percent' ? `${f.bataPercent || 0}% × ${inr2(parseAmount(f.vehicleFreight) ?? 0)}`
+                        : f.bataMode === 'perDay' ? `${f.bataPerDay || 0} × ${f.bataDays || 0} days` : `12% × ${inr2(parseAmount(f.vehicleFreight) ?? 0)}`} />}
+              </div>
+            </div>
             <Field label="Driver Expense" hint={driverExpManual ? 'Manual' : 'Halting + Bata + v.exp'}>
               <div className="flex gap-2">
                 <NumberInput
