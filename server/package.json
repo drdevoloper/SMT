@@ -14,7 +14,8 @@
     "migrate": "node src/migrate.js",
     "test": "node --test test/*.test.js",
     "test:integration": "node --test test/integration/*.test.js",
-    "recalc": "node src/scripts/recalc-trips.js"
+    "recalc": "node src/scripts/recalc-trips.js",
+    "setup-company": "node src/scripts/setup-company.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
