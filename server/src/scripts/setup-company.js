@@ -28,7 +28,7 @@ const DETAILS = {
   logoDataUrl: png('logo-smt.png'),
   signatureDataUrl: png('signature.png'),   // from bill 2812
   stampDataUrl: png('stamp.png'),           // round seal from bill 2812
-  printSignature: true,                     // printed on ISSUED invoices only
+  printSignature: true,                     // print sign + stamp on invoices
   signatoryLabel: 'Authorised Signature',
   defaultRemarks: 'Goods transported as per instructions',
 };

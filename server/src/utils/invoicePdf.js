@@ -185,8 +185,8 @@ function draw(doc, d) {
   doc.font('R').fontSize(8.5).text('A/C DETAILS:', L + 6, y + 14);
   doc.text(bankText + (instr ? `\n\n${instr}` : ''), L + 6, y + 34, { width: wordsW - 12 });
   doc.font('B').fontSize(8.5).text(`For: ${(c.name || '').toUpperCase()}`, L + wordsW + 6, y + 8, { width: W - wordsW - 12, align: 'center' });
-  // Signature + stamp: only on issued copies (never on drafts) and only when enabled in Settings.
-  if (c.printSignature && !d.watermark) {
+  // Signature + stamp when enabled in Settings (drafts still carry the DRAFT watermark).
+  if (c.printSignature) {
     const boxX = L + wordsW, boxW = W - wordsW;
     const img = (dataUrl, x, yy, fit) => {
       if (!dataUrl) return;
