@@ -22,6 +22,9 @@ const companySettingsSchema = new mongoose.Schema(
       branch: { type: String, trim: true, default: '' },
     },
     logoDataUrl: { type: String, default: '' },                 // small PNG/JPEG as data: URL
+    signatureDataUrl: { type: String, default: '' },            // authorised signature image
+    stampDataUrl: { type: String, default: '' },                // company seal / round stamp
+    printSignature: { type: Boolean, default: false },          // print sign + stamp on ISSUED invoices only
     signatoryLabel: { type: String, trim: true, default: 'Authorised Signature' },
     defaultRemarks: { type: String, trim: true, default: '' },
     defaultPaymentTermsDays: { type: Number, default: 0 },
@@ -37,6 +40,6 @@ export default mongoose.model('CompanySettings', companySettingsSchema);
 export async function getCompanySettings(session = null) {
   const doc = await mongoose.model('CompanySettings').findOne({ key: 'company' }).session(session).lean();
   return doc || { key: 'company', name: '', tagline: '', addressLines: [], phones: '', gstLabel: 'GSTIN', gstin: '', pan: '',
-    stateName: '', bank: {}, logoDataUrl: '', signatoryLabel: 'Authorised Signature', defaultRemarks: '',
+    stateName: '', bank: {}, logoDataUrl: '', signatureDataUrl: '', stampDataUrl: '', printSignature: false, signatoryLabel: 'Authorised Signature', defaultRemarks: '',
     defaultPaymentTermsDays: 0, defaultPaymentInstructions: '', invoicePrefix: '' };
 }

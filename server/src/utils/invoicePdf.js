@@ -185,5 +185,15 @@ function draw(doc, d) {
   doc.font('R').fontSize(8.5).text('A/C DETAILS:', L + 6, y + 14);
   doc.text(bankText + (instr ? `\n\n${instr}` : ''), L + 6, y + 34, { width: wordsW - 12 });
   doc.font('B').fontSize(8.5).text(`For: ${(c.name || '').toUpperCase()}`, L + wordsW + 6, y + 8, { width: W - wordsW - 12, align: 'center' });
+  // Signature + stamp: only on issued copies (never on drafts) and only when enabled in Settings.
+  if (c.printSignature && !d.watermark) {
+    const boxX = L + wordsW, boxW = W - wordsW;
+    const img = (dataUrl, x, yy, fit) => {
+      if (!dataUrl) return;
+      try { doc.image(Buffer.from(dataUrl.split(',')[1] || '', 'base64'), x, yy, { fit, align: 'center', valign: 'center' }); } catch { /* bad image */ }
+    };
+    img(c.stampDataUrl, boxX + boxW - 92, y + 18, [84, 76]);
+    img(c.signatureDataUrl, boxX + 14, y + bankH - 70, [110, 44]);
+  }
   doc.font('B').fontSize(8.5).text(c.signatoryLabel || 'Authorised Signature', L + wordsW + 6, y + bankH - 20, { width: W - wordsW - 12, align: 'center' });
 }

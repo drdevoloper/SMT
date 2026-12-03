@@ -29,8 +29,8 @@ router.put('/company', validate(companySettingsSchema), async (req, res, next) =
     if (nextInvoiceNo) {
       await Counter.updateOne({ _id: 'invoice' }, { $set: { seq: nextInvoiceNo - 1 } }, { upsert: true });
     }
-    const { logoDataUrl, ...rest } = data;
-    await audit(req, 'UPDATE_COMPANY_SETTINGS', 'Settings', settings._id, { ...rest, logoChanged: Boolean(logoDataUrl), nextInvoiceNo: nextInvoiceNo ?? undefined });
+    const { logoDataUrl, signatureDataUrl, stampDataUrl, ...rest } = data;
+    await audit(req, 'UPDATE_COMPANY_SETTINGS', 'Settings', settings._id, { ...rest, logoChanged: Boolean(logoDataUrl), signatureSet: Boolean(signatureDataUrl), stampSet: Boolean(stampDataUrl), nextInvoiceNo: nextInvoiceNo ?? undefined });
     res.json({ settings, nextInvoiceNo: await nextInvoiceNumberPreview() });
   } catch (e) { next(e); }
 });

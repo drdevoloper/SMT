@@ -163,6 +163,9 @@ export const companySettingsSchema = z.object({
   bank: z.object({ accountName: str(120), accountNo: str(40), ifsc: str(20), bankName: str(120), branch: str(120) }).strip().default({}),
   // ~150 KB image max so it fits the API body limit; PNG/JPEG only (no SVG -> no script injection).
   logoDataUrl: z.string().max(210000).refine((v) => v === '' || /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(v), 'Logo must be a PNG or JPEG').optional().default(''),
+  signatureDataUrl: z.string().max(210000).refine((v) => v === '' || /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(v), 'Signature must be a PNG or JPEG').optional().default(''),
+  stampDataUrl: z.string().max(210000).refine((v) => v === '' || /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(v), 'Stamp must be a PNG or JPEG').optional().default(''),
+  printSignature: z.boolean().optional().default(false),
   signatoryLabel: str(60), defaultRemarks: str(500),
   defaultPaymentTermsDays: z.preprocess(toNum, z.number().int().min(0).max(365).nullable().optional()),
   defaultPaymentInstructions: str(500),
