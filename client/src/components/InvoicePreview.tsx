@@ -132,8 +132,10 @@ export default function InvoicePreview({ d }: { d: PreviewData }) {
           {[b.accountName, b.accountNo && `A/C NO: ${b.accountNo}`, b.ifsc && `IFSC CODE: ${b.ifsc}`, b.bankName && `Bank: ${b.bankName}`, b.branch && `Branch: ${b.branch}`].filter(Boolean).join('\n')}
           {d.paymentInstructions && `\n\n${d.paymentInstructions}`}
         </div>
-        <div className="flex flex-col items-center justify-between p-2 font-bold">
+        <div className="relative flex flex-col items-center justify-between p-2 font-bold">
           <div>For: {(c.name || '').toUpperCase()}</div>
+          {c.printSignature && c.stampDataUrl && <img src={c.stampDataUrl} alt="stamp" className="absolute right-2 top-5 h-[76px] w-[84px] object-contain" />}
+          {c.printSignature && c.signatureDataUrl && <img src={c.signatureDataUrl} alt="signature" className="absolute bottom-7 left-3 h-[44px] w-[110px] object-contain" />}
           <div>{c.signatoryLabel || 'Authorised Signature'}</div>
         </div>
       </div>

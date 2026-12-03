@@ -92,6 +92,24 @@ export default function CompanySettingsForm() {
         </Field>
       </div>
       <div className="grid grid-cols-2 gap-3">
+        {(['signatureDataUrl', 'stampDataUrl'] as const).map((k) => (
+          <Field key={k} label={k === 'signatureDataUrl' ? 'Signature' : 'Stamp / seal'} hint="PNG with transparent background">
+            <div className="flex items-center gap-2">
+              {f[k] && <img src={f[k]} alt={k} className="h-10 w-16 rounded bg-white object-contain" />}
+              <input type="file" accept="image/png,image/jpeg" className="text-xs" onChange={async (e) => {
+                const file = e.target.files?.[0]; if (!file) return;
+                try { set(k, await shrinkImage(file)); } catch (er) { setMsg(getError(er) || String(er)); }
+              }} />
+              {f[k] && <button className="text-xs text-red-300" onClick={() => set(k, '')}>Remove</button>}
+            </div>
+          </Field>
+        ))}
+        <label className="col-span-2 flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-1" checked={Boolean(f.printSignature)} onChange={(e) => set('printSignature', e.target.checked)} />
+          <span>Print signature &amp; stamp on invoices<br /><span className="text-xs" style={{ color: 'var(--muted)' }}>Drafts still show the DRAFT watermark. Anyone with an admin login can download a signed bill — keep the admin password safe.</span></span>
+        </label>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
         <Field label="Next invoice / bill no" hint="continues the Bill No column">
           <NumberInput value={f.nextInvoiceNo} onChange={(v) => set('nextInvoiceNo', v)} />
         </Field>

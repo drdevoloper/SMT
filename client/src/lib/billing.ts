@@ -15,7 +15,7 @@ export interface BillTo { name: string; address: string; gstin: string; stateNam
 export interface Company {
   name: string; tagline: string; addressLines: string[]; phones: string; gstLabel: string; gstin: string; pan: string;
   stateName: string; bank: { accountName?: string; accountNo?: string; ifsc?: string; bankName?: string; branch?: string };
-  logoDataUrl: string; signatoryLabel: string; defaultRemarks: string; defaultPaymentTermsDays: number | null;
+  logoDataUrl: string; signatureDataUrl?: string; stampDataUrl?: string; printSignature?: boolean; signatoryLabel: string; defaultRemarks: string; defaultPaymentTermsDays: number | null;
   defaultPaymentInstructions: string; invoicePrefix: string;
 }
 export type InvoiceStatus = 'Draft' | 'Issued' | 'Cancelled';
